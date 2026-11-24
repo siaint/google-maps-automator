@@ -1,3 +1,13 @@
+function escapeHtml(str) {
+    if (str === null || str === undefined) return '';
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+}
+
 function showModal({ title, body, confirmText = 'Удалить', confirmClass = 'btn-modal-danger', singleButton = false, onConfirm }) {
     const modal = document.getElementById('confirmModal');
     document.getElementById('modalTitle').innerText = title;
@@ -40,6 +50,7 @@ function switchTab(tabId, btn) {
     if (tabId === 'scraperTab') loadScrapedData();
     if (tabId === 'evaluateTab') loadEvaluatedData();
     if (tabId === 'importTab') loadPlacesData();
+    if (tabId === 'archiveTab' && typeof loadArchiveData === 'function') loadArchiveData();
 }
 
 function openClearModal(target) {

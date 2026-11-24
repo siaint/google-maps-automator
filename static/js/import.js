@@ -4,6 +4,58 @@ let currentImportItemObj = null;
 let pollTimer = null;
 let shouldStop = false;
 
+function stripAuditBlock(rawText) {
+    if (!rawText) return '';
+    const splitMatch = rawText.match(
+        /\n\s*(?:={2,}\s*(?:AUDIT|АУДИТ)\s*={0,}|-{3,}\s*\**\s*(?:AUDIT|АУДИТ)\s*\**-{0,}|#{1,3}\s*\**\s*(?:AUDIT|АУДИТ)\s*\**|\*{2}\s*(?:AUDIT|АУДИТ)\s*\*{2})/i
+    );
+    const cleanPart = splitMatch ? rawText.slice(0, splitMatch.index) : rawText;
+    return cleanPart.trim();
+}
+
+async function copyImportCommentText() {
+    const el = document.getElementById('importPanelTextContent');
+    const rawText = (typeof currentImportItemObj !== 'undefined' && currentImportItemObj?.rating_comment)
+        ? currentImportItemObj.rating_comment
+        : (el ? el.innerText : '');
+
+    if (!rawText || rawText.trim() === 'Выберите объект из таблицы слева.') {
+        return;
+    }
+
+    const textToCopy = stripAuditBlock(rawText);
+    if (!textToCopy) return;
+
+    const btn = document.getElementById('btnCopyImportComment');
+    const originalHtml = btn ? btn.innerHTML : '';
+
+    const showCopied = () => {
+        if (!btn) return;
+        btn.innerHTML = '✓ Скопировано';
+        btn.style.color = '#4ade80';
+        setTimeout(() => {
+            btn.innerHTML = originalHtml;
+            btn.style.color = '';
+        }, 1500);
+    };
+
+    try {
+        await navigator.clipboard.writeText(textToCopy);
+        showCopied();
+    } catch (err) {
+        const textarea = document.createElement('textarea');
+        textarea.value = textToCopy;
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textarea);
+        showCopied();
+    }
+}
+
+
 async function loadPlacesData(reloadFromFile = false) {
     const url = reloadFromFile ? '/api/places?reload=true' : '/api/places';
     const res = await fetch(url);
@@ -141,7 +193,7 @@ async function selectImportItem(id) {
 
     const imgContainer = document.getElementById('importPanelImageContainer');
     if (target.image) {
-        imgContainer.innerHTML = `<img src="${target.image}" style="max-width: 100%; max-height: 180px; border-radius: 4px; object-fit: cover;" onerror="this.parentElement.innerHTML='<span style=\\'color:#6b7280; font-size:12px;\\'>Не удалось загрузить фото</span>'">`;
+        imgContainer.innerHTML = `<img src="${target.image}" style="max-width: 100%; max-height: 100%; border-radius: 4px; object-fit: cover;" onerror="this.parentElement.innerHTML='<span style=\\'color:#6b7280; font-size:12px;\\'>Не удалось загрузить фото</span>'">`;
     } else {
         imgContainer.innerHTML = `<span style="color: #6b7280; font-size: 12px;">Изображение отсутствует</span>`;
     }
@@ -160,8 +212,9 @@ async function selectImportItem(id) {
     document.getElementById('importPanelTargetListName').innerText = target.list_name || 'Хочу посетить';
     document.getElementById('importPanelTargetListInput').value = target.list_name || 'Хочу посетить';
 
-    const textContent = target.rating_comment || 'Описание отсутствует.';
-    document.getElementById('importPanelTextContent').innerText = textContent;
+    const rawComment = target.rating_comment || '';
+    const cleanComment = stripAuditBlock(rawComment);
+    document.getElementById('importPanelTextContent').innerText = cleanComment || 'Описание отсутствует.';
 
     const procBtn = document.getElementById('importPanelProcessBtn');
     if (target.status === 'Выполняется...') {
@@ -175,24 +228,35 @@ async function selectImportItem(id) {
 
 async function saveImportSearchQuery() {
     if (!selectedImportId) return;
-    const newQuery = document.getElementById('importSearchQueryInput').value.trim();
+    const inputEl = document.getElementById('importSearchQueryInput');
+    const newQuery = inputEl.value.trim();
     if (!newQuery) return;
 
-    const res = await fetch(`/api/places/${selectedImportId}/update`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ search_query: newQuery })
-    });
+    const btn = document.querySelector('#importSearchQueryInput + button');
+    btn.disabled = true;
 
-    if (res.ok) {
-        if (currentImportItemObj) currentImportItemObj.search_query = newQuery;
-        loadPlacesData(true);
-        const btn = document.querySelector('#importSearchQueryInput + button');
-        const oldText = btn.innerText;
-        btn.innerText = '✔';
-        setTimeout(() => btn.innerText = oldText, 1000);
-    } else {
-        alert('Ошибка при сохранении поискового запроса');
+    try {
+        const res = await fetch(`/api/places/${selectedImportId}/update`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ search_query: newQuery })
+        });
+
+        if (res.ok) {
+            if (currentImportItemObj) {
+                currentImportItemObj.search_query = newQuery;
+                currentImportItemObj.validated_url = '';
+                currentImportItemObj.last_search_query = '';
+            }
+            await loadPlacesData(true);
+            const oldText = btn.innerText;
+            btn.innerText = '✔';
+            setTimeout(() => btn.innerText = oldText, 1000);
+        } else {
+            alert('Ошибка при сохранении поискового запроса');
+        }
+    } finally {
+        btn.disabled = false;
     }
 }
 
@@ -228,6 +292,13 @@ async function saveImportListEdit() {
 
 async function processSelectedImportItem() {
     if (!selectedImportId) return;
+
+    // Если текст в поле ввода отличается от сохранённого — сохраняем его автоматически перед запуском
+    const currentInputQuery = document.getElementById('importSearchQueryInput').value.trim();
+    if (currentInputQuery && currentImportItemObj && currentInputQuery !== currentImportItemObj.search_query) {
+        await saveImportSearchQuery();
+    }
+
     startStatusPolling();
     const procBtn = document.getElementById('importPanelProcessBtn');
     procBtn.disabled = true;
@@ -297,7 +368,7 @@ async function startBatch() {
             await fetch(`/api/process/${nextItem.id}`, { method: 'POST' });
             await loadPlacesData(true);
             if (shouldStop) break;
-            await new RoomDelay(1000); // Или задержка 1с
+            await new Promise(r => setTimeout(r, 1000)); // Или задержка 1с
         }
     } finally {
         shouldStop = false;

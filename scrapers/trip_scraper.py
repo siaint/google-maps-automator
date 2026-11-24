@@ -2,6 +2,7 @@ import sys
 from pathlib import Path
 import re
 import json
+import random
 
 # Добавляем корень проекта в путь поиска Python
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -9,7 +10,50 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import urllib.parse
 from playwright.sync_api import sync_playwright
 
-TRIP_PROFILE_DIR = Path(__file__).resolve().parent.parent / "trip_profile"
+from config import TRIP_PROFILE_DIR
+
+
+def _is_captcha_present(page) -> bool:
+    try:
+        url_lower = (page.url or "").lower()
+        if "verification" in url_lower or "verify" in url_lower:
+            return True
+        if page.locator('iframe[src*="captcha"], div[class*="captcha"], #nc_1_n1z').count() > 0:
+            return True
+    except Exception:
+        pass
+    return False
+
+
+def _wait_for_captcha_resolution(page, context_label: str = "", stop_callback=None) -> bool:
+    """
+    Если обнаружена капча, выводит окно браузера на экран и ждёт её прохождения
+    без блокирующего input() (безопасно для фонового потока FastAPI).
+    Возвращает True, если капча была и успешно пройдена.
+    """
+    if not _is_captcha_present(page):
+        return False
+
+    label_part = f" ({context_label})" if context_label else ""
+    print(f"\n[!] ВНИМАНИЕ: Обнаружена капча/проверка Trip.com{label_part}.")
+    print("    Окно браузера выведено на экран. Пройдите проверку вручную — сбор продолжится автоматически...")
+
+    try:
+        page.evaluate("window.moveTo(100, 100); window.resizeTo(1280, 900);")
+        page.bring_to_front()
+    except Exception:
+        pass
+
+    while _is_captcha_present(page):
+        if stop_callback and stop_callback():
+            print("\n[!] Сбор остановлен пользователем во время ожидания капчи.")
+            return False
+        page.wait_for_timeout(2000)
+
+    print("[+] Проверка пройдена! Продолжаем сбор...")
+    page.wait_for_timeout(2000)
+    return True
+
 
 def scrape_trip_attractions(region_query: str, list_name: str = "Хочу посетить", limit: int = 300, stop_callback=None) -> list:
     print(f"=== Поиск объектов для '{region_query}' (целевой лимит: {limit}) ===")
@@ -19,12 +63,14 @@ def scrape_trip_attractions(region_query: str, list_name: str = "Хочу пос
     with sync_playwright() as p:
         context = p.chromium.launch_persistent_context(
             user_data_dir=str(TRIP_PROFILE_DIR.resolve()),
+            channel="chrome",
             headless=False,
+            chromium_sandbox=True,
             viewport={"width": 1366, "height": 900},
             args=[
                 "--disable-blink-features=AutomationControlled",
                 "--lang=en-GB",
-                "--window-position=-2400,-2400"
+
             ]
         )
         
@@ -47,10 +93,7 @@ def scrape_trip_attractions(region_query: str, list_name: str = "Хочу пос
                 print("\n[!] Сбор остановлен пользователем.")
                 return results
 
-            if "verification" in page.url or page.locator('iframe[src*="captcha"]').count() > 0:
-                print("\n[!] ВНИМАНИЕ: Обнаружена капча Trip.com.")
-                input("Решите ее вручную в браузере и нажмите Enter здесь...")
-                page.wait_for_timeout(2000)
+            _wait_for_captcha_resolution(page, context_label="поиск региона", stop_callback=stop_callback)
 
             try:
                 cookie_btn = page.locator('button:has-text("Accept"), .ibu-cookie-banner button, div[role="dialog"] button').first
@@ -115,6 +158,8 @@ def scrape_trip_attractions(region_query: str, list_name: str = "Хочу пос
             print("Ожидание прорисовки списка достопримечательностей...")
             page.wait_for_timeout(3000)
 
+            _wait_for_captcha_resolution(page, context_label="список объектов", stop_callback=stop_callback)
+
             # 4. Сбор ссылок и названий из списка со скроллом
             raw_attractions = []
             max_scrolls = 600
@@ -124,6 +169,9 @@ def scrape_trip_attractions(region_query: str, list_name: str = "Хочу пос
                 if stop_callback and stop_callback():
                     print("\n[!] Остановка сбора по запросу пользователя.")
                     break
+
+                if _wait_for_captcha_resolution(page, context_label="скролл списка", stop_callback=stop_callback):
+                    stuck_count = 0
 
                 poi_cards = page.locator('div.PoiCell_outerV2_pc__ZOyTY, div[class*="PoiCell"], div[class*="poilist-item"]').all()
 
@@ -191,121 +239,145 @@ def scrape_trip_attractions(region_query: str, list_name: str = "Хочу пос
                 lon = 0.0
                 address_text = ""
 
-                try:
-                    page.goto(detail_url, wait_until="domcontentloaded", timeout=15000)
-                    page.wait_for_timeout(1200)
+                for attempt in range(2):
+                    try:
+                        page.goto(detail_url, wait_until="domcontentloaded", timeout=25000)
+                        page.wait_for_timeout(int(random.uniform(1400, 2600)))
 
-                    # Трехуровневое извлечение координат
-                    geo_info = page.evaluate(r"""() => {
-                        let res = { lat: 0.0, lon: 0.0, address: "" };
+                        if _wait_for_captcha_resolution(page, context_label=en_name, stop_callback=stop_callback):
+                            # После прохождения капчи перезагружаем целевую карточку
+                            page.goto(detail_url, wait_until="domcontentloaded", timeout=25000)
+                            page.wait_for_timeout(1500)
 
-                        try {
-                            const nextDataEl = document.getElementById('__NEXT_DATA__');
-                            if (nextDataEl) {
-                                const json = JSON.parse(nextDataEl.innerText);
-                                const basicInfo = json?.props?.pageProps?.initialState?.appData?.overviewData?.basicInfo;
-                                if (basicInfo && basicInfo.coordinate) {
-                                    res.lat = parseFloat(basicInfo.coordinate.latitude) || 0.0;
-                                    res.lon = parseFloat(basicInfo.coordinate.longitude) || 0.0;
-                                }
-                                if (basicInfo && basicInfo.address) {
-                                    res.address = basicInfo.address;
-                                }
-                            }
-                        } catch(e){}
+                        # Трехуровневое извлечение координат
+                        geo_info = page.evaluate(r"""() => {
+                            let res = { lat: 0.0, lon: 0.0, address: "" };
 
-                        if (!res.lat) {
                             try {
-                                const scripts = document.querySelectorAll('script[type="application/ld+json"]');
-                                for (let s of scripts) {
-                                    try {
-                                        const data = JSON.parse(s.innerText);
-                                        const graph = data['@graph'] || [data];
-                                        for (let item of graph) {
-                                            if (item.geo && item.geo.latitude && item.geo.longitude) {
-                                                res.lat = parseFloat(item.geo.latitude);
-                                                res.lon = parseFloat(item.geo.longitude);
-                                            }
-                                            if (item.address && !res.address) {
-                                                let ad = item.address;
-                                                res.address = typeof ad === 'string' ? ad : (ad.streetAddress || '');
-                                            }
-                                        }
-                                    } catch(e){}
+                                const nextDataEl = document.getElementById('__NEXT_DATA__');
+                                if (nextDataEl) {
+                                    const json = JSON.parse(nextDataEl.innerText);
+                                    const basicInfo = json?.props?.pageProps?.initialState?.appData?.overviewData?.basicInfo;
+                                    if (basicInfo && basicInfo.coordinate) {
+                                        res.lat = parseFloat(basicInfo.coordinate.latitude) || 0.0;
+                                        res.lon = parseFloat(basicInfo.coordinate.longitude) || 0.0;
+                                    }
+                                    if (basicInfo && basicInfo.address) {
+                                        res.address = basicInfo.address;
+                                    }
                                 }
                             } catch(e){}
-                        }
 
-                        if (!res.lat) {
-                            try {
-                                const htmlText = document.documentElement.innerHTML;
-                                const mLat = htmlText.match(/"latitude":\s*([0-9]+\.[0-9]+)/);
-                                const mLon = htmlText.match(/"longitude":\s*([0-9]+\.[0-9]+)/);
-                                if (mLat && mLon) {
-                                    res.lat = parseFloat(mLat[1]);
-                                    res.lon = parseFloat(mLon[1]);
-                                }
-                            } catch(e){}
-                        }
-
-                        if (!res.address) {
-                            const addrEl = document.querySelector('div[class*="address"], span[class*="Address"], div[class*="location"]');
-                            if (addrEl) {
-                                const clone = addrEl.cloneNode(true);
-                                clone.querySelectorAll('button, a, i, svg, [class*="map"], [class*="icon"]').forEach(el => el.remove());
-                                res.address = clone.innerText || clone.textContent || "";
+                            if (!res.lat) {
+                                try {
+                                    const scripts = document.querySelectorAll('script[type="application/ld+json"]');
+                                    for (let s of scripts) {
+                                        try {
+                                            const data = JSON.parse(s.innerText);
+                                            const graph = data['@graph'] || [data];
+                                            for (let item of graph) {
+                                                if (item.geo && item.geo.latitude && item.geo.longitude) {
+                                                    res.lat = parseFloat(item.geo.latitude);
+                                                    res.lon = parseFloat(item.geo.longitude);
+                                                }
+                                                if (item.address && !res.address) {
+                                                    let ad = item.address;
+                                                    res.address = typeof ad === 'string' ? ad : (ad.streetAddress || '');
+                                                }
+                                            }
+                                        } catch(e){}
+                                    }
+                                } catch(e){}
                             }
-                        }
 
-                        return res;
-                    }""")
+                            if (!res.lat) {
+                                try {
+                                    const htmlText = document.documentElement.innerHTML;
+                                    const mLat = htmlText.match(/"latitude":\s*([0-9]+\.[0-9]+)/);
+                                    const mLon = htmlText.match(/"longitude":\s*([0-9]+\.[0-9]+)/);
+                                    if (mLat && mLon) {
+                                        res.lat = parseFloat(mLat[1]);
+                                        res.lon = parseFloat(mLon[1]);
+                                    }
+                                } catch(e){}
+                            }
 
-                    if geo_info:
-                        lat = float(geo_info.get("lat") or 0.0)
-                        lon = float(geo_info.get("lon") or 0.0)
-                        raw_addr = str(geo_info.get("address") or "").strip()
-                        
-                        raw_addr = re.sub(r'^Address[:\s]*', '', raw_addr, flags=re.IGNORECASE)
-                        raw_addr = re.sub(r'[\r\n\t]+', ' ', raw_addr)
-                        raw_addr = re.sub(r'[\s|·•]*Map\b.*$', '', raw_addr, flags=re.IGNORECASE)
-                        address_text = re.sub(r'[\uE000-\uF8FF\uFFF0-\uFFFF\u25A0-\u25FF]', '', raw_addr).strip()
+                            if (!res.address) {
+                                const addrEl = document.querySelector('div[class*="address"], span[class*="Address"], div[class*="location"]');
+                                if (addrEl) {
+                                    const clone = addrEl.cloneNode(true);
+                                    clone.querySelectorAll('button, a, i, svg, [class*="map"], [class*="icon"]').forEach(el => el.remove());
+                                    res.address = clone.innerText || clone.textContent || "";
+                                }
+                            }
 
-                    orig_el = page.locator('h1 + div, div[class*="subTitle"], span[class*="local"], h2[class*="sub"]').first
-                    if orig_el.count() > 0:
-                        candidate = orig_el.inner_text().strip().split('\n')[0]
-                        if candidate and candidate != en_name:
-                            orig_name = candidate
+                            return res;
+                        }""")
 
-                    if not orig_name:
-                        headers = page.locator('h1, h2, span').all()
-                        for h in headers:
-                            htext = h.inner_text().strip()
-                            if htext and htext != en_name and any('\u4e00' <= char <= '\u9fff' for char in htext):
-                                if len(htext) < 30:
-                                    orig_name = htext
+                        if geo_info:
+                            lat = float(geo_info.get("lat") or 0.0)
+                            lon = float(geo_info.get("lon") or 0.0)
+                            raw_addr = str(geo_info.get("address") or "").strip()
+                            
+                            raw_addr = re.sub(r'^Address[:\s]*', '', raw_addr, flags=re.IGNORECASE)
+                            raw_addr = re.sub(r'[\r\n\t]+', ' ', raw_addr)
+                            raw_addr = re.sub(r'[\s|·•]*Map\b.*$', '', raw_addr, flags=re.IGNORECASE)
+                            address_text = re.sub(r'[\uE000-\uF8FF\uFFF0-\uFFFF\u25A0-\u25FF]', '', raw_addr).strip()
+
+                        orig_el = page.locator('h1 + div, div[class*="subTitle"], span[class*="local"], h2[class*="sub"]').first
+                        if orig_el.count() > 0:
+                            candidate = orig_el.inner_text().strip().split('\n')[0]
+                            if candidate and candidate != en_name:
+                                orig_name = candidate
+
+                        if not orig_name:
+                            headers = page.locator('h1, h2, span').all()
+                            for h in headers:
+                                htext = h.inner_text().strip()
+                                if htext and htext != en_name and any('\u4e00' <= char <= '\u9fff' for char in htext):
+                                    if len(htext) < 30:
+                                        orig_name = htext
+                                        break
+
+                        for img_sel in [
+                            'div[class*="Banner"] img', 
+                            'div[class*="gallery"] img', 
+                            'div[class*="photo"] img', 
+                            'img[class*="banner"]', 
+                            'div.banner-image img',
+                            '.view-gallery img',
+                            'img'
+                        ]:
+                            img_el = page.locator(img_sel).first
+                            if img_el.count() > 0:
+                                candidate_url = (
+                                    img_el.get_attribute("src") or 
+                                    img_el.get_attribute("data-src") or 
+                                    img_el.get_attribute("data-original") or ""
+                                )
+                                if candidate_url and candidate_url.startswith("http"):
+                                    img_url = candidate_url
                                     break
 
-                    for img_sel in [
-                        'div[class*="Banner"] img', 
-                        'div[class*="gallery"] img', 
-                        'div[class*="photo"] img', 
-                        'img[class*="banner"]', 
-                        'div.banner-image img',
-                        '.view-gallery img',
-                        'img'
-                    ]:
-                        img_el = page.locator(img_sel).first
-                        if img_el.count() > 0:
-                            candidate_url = (
-                                img_el.get_attribute("src") or 
-                                img_el.get_attribute("data-src") or 
-                                img_el.get_attribute("data-original") or ""
-                            )
-                            if candidate_url and candidate_url.startswith("http"):
-                                img_url = candidate_url
-                                break
-                except Exception as e:
-                    print(f"  [!] Ошибка при парсинге карточки {en_name}: {e}")
+                        if not lat and not lon and not img_url and not orig_name and attempt == 0:
+                            print(f"  [!] Пустой ответ для {en_name} (URL: {page.url}), переоткрываем вкладку...")
+                            try:
+                                page.close()
+                            except Exception:
+                                pass
+                            page = context.new_page()
+                            continue
+
+                        break
+
+                    except Exception as e:
+                        print(f"  [!] Ошибка при парсинге карточки {en_name} (попытка {attempt + 1}/2): {e}")
+                        if attempt == 0:
+                            try:
+                                page.close()
+                            except Exception:
+                                pass
+                            page = context.new_page()
 
                 new_item = {
                     "id": len(results) + 1,
@@ -336,6 +408,212 @@ def scrape_trip_attractions(region_query: str, list_name: str = "Хочу пос
 
     print(f"\nВсего успешно обработано: {len(results)} объектов.")
     return results
+
+
+def enrich_missing_trip_items(items: list, stop_callback=None) -> tuple[list, int]:
+    """
+    Проходит по переданному списку словарей из БД, находит те, у которых
+    отсутствуют координаты (lat == 0 или lon == 0) или адрес, но есть ссылка на trip.com,
+    и дозаполняет координаты, адрес, оригинальное название и превью.
+    """
+    to_fix = [
+        x for x in items
+        if (
+            not float(x.get("lat") or 0.0)
+            or not float(x.get("lon") or 0.0)
+            or not (x.get("address") or "").strip()
+        )
+        and "trip.com" in (x.get("url") or "").lower()
+    ]
+
+    if not to_fix:
+        print("Нет неполных объектов с ссылкой на Trip.com.")
+        return [], 0
+
+    print(f"=== Дозагрузка данных для {len(to_fix)} неполных объектов из БД ===")
+    updated_items = []
+
+    with sync_playwright() as p:
+        context = p.chromium.launch_persistent_context(
+            user_data_dir=str(TRIP_PROFILE_DIR.resolve()),
+            channel="chrome",
+            headless=False,
+            chromium_sandbox=True,
+            viewport={"width": 1366, "height": 900},
+            args=[
+                "--disable-blink-features=AutomationControlled",
+                "--lang=en-GB",
+                "--window-position=-2400,-2400"
+            ]
+        )
+        page = context.pages[0] if context.pages else context.new_page()
+
+        try:
+            for idx, item in enumerate(to_fix, 1):
+                if stop_callback and stop_callback():
+                    print("\n[!] Дозагрузка остановлена пользователем.")
+                    break
+
+                en_name = item.get("name") or ""
+                detail_url = item["url"]
+
+                for attempt in range(2):
+                    try:
+                        page.goto(detail_url, wait_until="domcontentloaded", timeout=25000)
+                        page.wait_for_timeout(int(random.uniform(1500, 2700)))
+
+                        if _wait_for_captcha_resolution(page, context_label=en_name, stop_callback=stop_callback):
+                            page.goto(detail_url, wait_until="domcontentloaded", timeout=25000)
+                            page.wait_for_timeout(1500)
+
+                        # Полный блок извлечения координат и адреса (аналогичный scrape_trip_attractions)
+                        geo_info = page.evaluate(r"""() => {
+                            let res = { lat: 0.0, lon: 0.0, address: "" };
+
+                            try {
+                                const nextDataEl = document.getElementById('__NEXT_DATA__');
+                                if (nextDataEl) {
+                                    const json = JSON.parse(nextDataEl.innerText);
+                                    const basicInfo = json?.props?.pageProps?.initialState?.appData?.overviewData?.basicInfo;
+                                    if (basicInfo && basicInfo.coordinate) {
+                                        res.lat = parseFloat(basicInfo.coordinate.latitude) || 0.0;
+                                        res.lon = parseFloat(basicInfo.coordinate.longitude) || 0.0;
+                                    }
+                                    if (basicInfo && basicInfo.address) {
+                                        res.address = basicInfo.address;
+                                    }
+                                }
+                            } catch(e){}
+
+                            if (!res.lat || !res.address) {
+                                try {
+                                    const scripts = document.querySelectorAll('script[type="application/ld+json"]');
+                                    for (let s of scripts) {
+                                        try {
+                                            const data = JSON.parse(s.innerText);
+                                            const graph = data['@graph'] || [data];
+                                            for (let it of graph) {
+                                                if (!res.lat && it.geo && it.geo.latitude && it.geo.longitude) {
+                                                    res.lat = parseFloat(it.geo.latitude);
+                                                    res.lon = parseFloat(it.geo.longitude);
+                                                }
+                                                if (!res.address && it.address) {
+                                                    let ad = it.address;
+                                                    res.address = typeof ad === 'string' ? ad : (ad.streetAddress || '');
+                                                }
+                                            }
+                                        } catch(e){}
+                                    }
+                                } catch(e){}
+                            }
+
+                            if (!res.lat) {
+                                try {
+                                    const htmlText = document.documentElement.innerHTML;
+                                    const mLat = htmlText.match(/"latitude":\s*([0-9]+\.[0-9]+)/);
+                                    const mLon = htmlText.match(/"longitude":\s*([0-9]+\.[0-9]+)/);
+                                    if (mLat && mLon) {
+                                        res.lat = parseFloat(mLat[1]);
+                                        res.lon = parseFloat(mLon[1]);
+                                    }
+                                } catch(e){}
+                            }
+
+                            if (!res.address) {
+                                const addrEl = document.querySelector('div[class*="address"], span[class*="Address"], div[class*="location"]');
+                                if (addrEl) {
+                                    const clone = addrEl.cloneNode(true);
+                                    clone.querySelectorAll('button, a, i, svg, [class*="map"], [class*="icon"]').forEach(el => el.remove());
+                                    res.address = clone.innerText || clone.textContent || "";
+                                }
+                            }
+
+                            return res;
+                        }""")
+
+                        lat = float((geo_info or {}).get("lat") or 0.0)
+                        lon = float((geo_info or {}).get("lon") or 0.0)
+                        raw_addr = str((geo_info or {}).get("address") or "").strip()
+
+                        raw_addr = re.sub(r'^Address[:\s]*', '', raw_addr, flags=re.IGNORECASE)
+                        raw_addr = re.sub(r'[\r\n\t]+', ' ', raw_addr)
+                        raw_addr = re.sub(r'[\s|·•]*Map\b.*$', '', raw_addr, flags=re.IGNORECASE)
+                        address_text = re.sub(r'[\uE000-\uF8FF\uFFF0-\uFFFF\u25A0-\u25FF]', '', raw_addr).strip()
+
+                        orig_name = (item.get("original_name") or "").strip()
+                        if not orig_name:
+                            orig_el = page.locator('h1 + div, div[class*="subTitle"], span[class*="local"], h2[class*="sub"]').first
+                            if orig_el.count() > 0:
+                                candidate = orig_el.inner_text().strip().split('\n')[0]
+                                if candidate and candidate != en_name:
+                                    orig_name = candidate
+
+                        if not orig_name:
+                            headers = page.locator('h1, h2, span').all()
+                            for h in headers:
+                                htext = h.inner_text().strip()
+                                if htext and htext != en_name and any('\u4e00' <= char <= '\u9fff' for char in htext):
+                                    if len(htext) < 30:
+                                        orig_name = htext
+                                        break
+
+                        img_url = (item.get("image") or "").strip()
+                        if not img_url:
+                            for img_sel in [
+                                'div[class*="Banner"] img',
+                                'div[class*="gallery"] img',
+                                'div[class*="photo"] img',
+                                'img[class*="banner"]',
+                                'div.banner-image img',
+                                '.view-gallery img',
+                                'img'
+                            ]:
+                                img_el = page.locator(img_sel).first
+                                if img_el.count() > 0:
+                                    candidate_url = (
+                                        img_el.get_attribute("src") or
+                                        img_el.get_attribute("data-src") or
+                                        img_el.get_attribute("data-original") or ""
+                                    )
+                                    if candidate_url and candidate_url.startswith("http"):
+                                        img_url = candidate_url
+                                        break
+
+                        if lat or lon or orig_name or img_url or address_text:
+                            if lat and lon:
+                                item["lat"] = lat
+                                item["lon"] = lon
+                            if address_text and not (item.get("address") or "").strip():
+                                item["address"] = address_text
+                            if orig_name:
+                                item["original_name"] = orig_name
+                            if img_url:
+                                item["image"] = img_url
+                            updated_items.append(item)
+                            coord_mark = f"📍 [{lat:.4f}, {lon:.4f}]" if (lat and lon) else "⚠️ [Без координат]"
+                            addr_mark = f" | {address_text}" if address_text else ""
+                            print(f"  [{idx}/{len(to_fix)}] Обновлено: {en_name} ({orig_name}) {coord_mark}{addr_mark}")
+                            break
+                        elif attempt == 0:
+                            try:
+                                page.close()
+                            except Exception:
+                                pass
+                            page = context.new_page()
+                    except Exception as e:
+                        print(f"  [!] Ошибка дозагрузки {en_name}: {e}")
+                        if attempt == 0:
+                            try:
+                                page.close()
+                            except Exception:
+                                pass
+                            page = context.new_page()
+        finally:
+            context.close()
+
+    print(f"=== Дозагрузка завершена: обновлено {len(updated_items)} из {len(to_fix)} ===")
+    return updated_items, len(updated_items)
+
 
 if __name__ == "__main__":
     region = input("Введите регион: ").strip()
