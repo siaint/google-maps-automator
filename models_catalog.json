@@ -1,0 +1,884 @@
+{
+  "updated_at": "2026-12-19",
+  "currency": "USD",
+  "search_price_per_query": 0.00075,
+  "search_engines": [
+    {
+      "id": "none",
+      "label": "Без поиска",
+      "key_attr": null,
+      "price_per_query": 0.0
+    },
+    {
+      "id": "deepseek-search",
+      "label": "DeepSeek Web Search API",
+      "key_attr": "DEEPSEEK_API_KEY",
+      "price_per_query": 0.00075
+    },
+    {
+      "id": "xai-web-search",
+      "label": "xAI Grok Web Search",
+      "key_attr": "XAI_API_KEY",
+      "price_per_query": 0.005
+    },
+    {
+      "id": "openai-web-search",
+      "label": "OpenAI Web Search Tool",
+      "key_attr": "OPENAI_API_KEY",
+      "price_per_query": 0.01
+    },
+    {
+      "id": "google-search-grounding",
+      "label": "Google Search Grounding",
+      "key_attr": "GEMINI_API_KEY",
+      "price_per_query": 0.014
+    }
+  ],
+  "models": [
+    {
+      "id": "gemini-3.8-flash",
+      "label": "Gemini 3.8 Flash",
+      "provider": "google",
+      "base_url": null,
+      "key_attr": "GEMINI_API_KEY",
+      "pricing_per_1m": {
+        "in": 0.75,
+        "cached_in": 0.075,
+        "out": 3.75
+      },
+      "status": "price_change_pending",
+      "effective_until": "2026-12-31",
+      "replacement_id": null,
+      "verified_at": "2026-12-19",
+      "upcoming_pricing": {
+        "effective_from": "2027-01-01",
+        "pricing_per_1m": {
+          "in": 1.5,
+          "cached_in": 0.15,
+          "out": 7.5
+        }
+      }
+    },
+    {
+      "id": "gemini-helium",
+      "label": "Gemini Helium",
+      "provider": "google",
+      "base_url": null,
+      "key_attr": "GEMINI_API_KEY",
+      "pricing_per_1m": {
+        "in": 1.5,
+        "cached_in": 0.075,
+        "out": 7.5
+      },
+      "cache_write_per_1m": {
+        "global": 1.875,
+        "effective_from": "2027-01-12"
+      },
+      "status": "active",
+      "effective_until": null,
+      "replacement_id": null,
+      "verified_at": "2026-12-19"
+    },
+    {
+      "id": "gemini-4-hydrogen",
+      "label": "Gemini 4 Hydrogen",
+      "provider": "google",
+      "base_url": null,
+      "key_attr": "GEMINI_API_KEY",
+      "pricing_per_1m": {
+        "in": 1.5,
+        "cached_in": 0.075,
+        "out": 7.5
+      },
+      "cache_write_per_1m": {
+        "global": 1.875,
+        "effective_from": "2027-01-12"
+      },
+      "status": "active",
+      "effective_until": null,
+      "replacement_id": null,
+      "verified_at": "2026-12-19"
+    },
+    {
+      "id": "gemini-4-neon",
+      "label": "Gemini 4 Neon",
+      "provider": "google",
+      "base_url": null,
+      "key_attr": "GEMINI_API_KEY",
+      "pricing_per_1m": {
+        "in": 3.0,
+        "cached_in": 0.15,
+        "out": 15.0
+      },
+      "cache_write_per_1m": {
+        "global": 3.75,
+        "effective_from": "2027-01-12"
+      },
+      "status": "active",
+      "effective_until": null,
+      "replacement_id": null,
+      "verified_at": "2026-12-19"
+    },
+    {
+      "id": "gemini-4-argon",
+      "label": "Gemini 4 Argon",
+      "provider": "google",
+      "base_url": null,
+      "key_attr": "GEMINI_API_KEY",
+      "pricing_per_1m": {
+        "in": 4.0,
+        "cached_in": 0.2,
+        "out": 20.0
+      },
+      "status": "deprecated",
+      "effective_until": "2026-12-15",
+      "replacement_id": "gemini-4-carbon",
+      "verified_at": "2026-12-19"
+    },
+    {
+      "id": "gemini-4-carbon",
+      "label": "Gemini 4 Carbon",
+      "provider": "google",
+      "base_url": null,
+      "key_attr": "GEMINI_API_KEY",
+      "pricing_per_1m": {
+        "in": 4.0,
+        "cached_in": 0.2,
+        "out": 20.0
+      },
+      "status": "active",
+      "effective_until": null,
+      "replacement_id": null,
+      "verified_at": "2026-12-19"
+    },
+    {
+      "id": "gemini-titanium",
+      "label": "Gemini Titanium",
+      "provider": "google",
+      "base_url": null,
+      "key_attr": "GEMINI_API_KEY",
+      "pricing_per_1m": {
+        "in": 6.0,
+        "cached_in": 0.3,
+        "out": 30.0
+      },
+      "cache_write_per_1m": {
+        "global": 7.5,
+        "effective_from": "2027-01-12"
+      },
+      "status": "active",
+      "effective_until": null,
+      "replacement_id": null,
+      "verified_at": "2026-12-19"
+    },
+    {
+      "id": "gemini-3.6-flash",
+      "label": "Gemini 3.6 Flash",
+      "provider": "google",
+      "base_url": null,
+      "key_attr": "GEMINI_API_KEY",
+      "pricing_per_1m": {
+        "in": 0.75,
+        "cached_in": 0.075,
+        "out": 3.75
+      },
+      "status": "price_change_pending",
+      "effective_until": "2026-12-31",
+      "replacement_id": null,
+      "verified_at": "2026-12-19",
+      "upcoming_pricing": {
+        "effective_from": "2027-01-01",
+        "pricing_per_1m": {
+          "in": 1.5,
+          "cached_in": 0.15,
+          "out": 7.5
+        }
+      }
+    },
+    {
+      "id": "gemini-3.5-flash-lite",
+      "label": "Gemini 3.5 Flash-Lite",
+      "provider": "google",
+      "base_url": null,
+      "key_attr": "GEMINI_API_KEY",
+      "pricing_per_1m": {
+        "in": 0.3,
+        "cached_in": 0.03,
+        "out": 2.5
+      },
+      "status": "active",
+      "effective_until": null,
+      "replacement_id": null,
+      "verified_at": "2026-12-19"
+    },
+    {
+      "id": "gemini-3.1-pro-preview",
+      "label": "Gemini 3.1 Pro Preview",
+      "provider": "google",
+      "base_url": null,
+      "key_attr": "GEMINI_API_KEY",
+      "pricing_per_1m": {
+        "in": 2.0,
+        "cached_in": 0.2,
+        "out": 12.0
+      },
+      "status": "active",
+      "effective_until": null,
+      "replacement_id": null,
+      "verified_at": "2026-12-19"
+    },
+    {
+      "id": "gemini-3.1-flash-lite",
+      "label": "Gemini 3.1 Flash-Lite",
+      "provider": "google",
+      "base_url": null,
+      "key_attr": "GEMINI_API_KEY",
+      "pricing_per_1m": {
+        "in": 0.25,
+        "cached_in": 0.025,
+        "out": 1.5
+      },
+      "status": "deprecated",
+      "effective_until": "2027-05-07",
+      "replacement_id": "gemini-3.5-flash-lite",
+      "verified_at": "2026-12-19"
+    },
+    {
+      "id": "gemini-3-flash-preview",
+      "label": "Gemini 3 Flash Preview",
+      "provider": "google",
+      "base_url": null,
+      "key_attr": "GEMINI_API_KEY",
+      "pricing_per_1m": {
+        "in": 0.5,
+        "cached_in": 0.05,
+        "out": 3.0
+      },
+      "status": "active",
+      "effective_until": null,
+      "replacement_id": null,
+      "verified_at": "2026-12-19"
+    },
+    {
+      "id": "gemini-2.5-pro",
+      "label": "Gemini 2.5 Pro",
+      "provider": "google",
+      "base_url": null,
+      "key_attr": "GEMINI_API_KEY",
+      "pricing_per_1m": {
+        "in": 1.25,
+        "cached_in": 0.125,
+        "out": 10.0
+      },
+      "status": "active",
+      "effective_until": null,
+      "replacement_id": null,
+      "verified_at": "2026-12-19"
+    },
+    {
+      "id": "gemini-2.5-flash",
+      "label": "Gemini 2.5 Flash",
+      "provider": "google",
+      "base_url": null,
+      "key_attr": "GEMINI_API_KEY",
+      "pricing_per_1m": {
+        "in": 0.3,
+        "cached_in": 0.03,
+        "out": 2.5
+      },
+      "status": "active",
+      "effective_until": null,
+      "replacement_id": null,
+      "verified_at": "2026-12-19"
+    },
+    {
+      "id": "gemini-2.5-flash-lite",
+      "label": "Gemini 2.5 Flash-Lite",
+      "provider": "google",
+      "base_url": null,
+      "key_attr": "GEMINI_API_KEY",
+      "pricing_per_1m": {
+        "in": 0.1,
+        "cached_in": 0.01,
+        "out": 0.4
+      },
+      "status": "active",
+      "effective_until": null,
+      "replacement_id": null,
+      "verified_at": "2026-12-19"
+    },
+    {
+      "id": "deepseek-v4-pro",
+      "label": "DeepSeek V4 Pro",
+      "provider": "deepseek",
+      "base_url": "https://api.deepseek.com",
+      "key_attr": "DEEPSEEK_API_KEY",
+      "thinking_effort": "low",
+      "use_search": false,
+      "pricing_per_1m": {
+        "in": 1.32,
+        "cached_in": 0.044,
+        "out": 3.96
+      },
+      "pricing_offpeak_per_1m": {
+        "in": 0.66,
+        "cached_in": 0.022,
+        "out": 1.98
+      },
+      "status": "active",
+      "effective_until": null,
+      "replacement_id": null,
+      "verified_at": "2026-12-19",
+      "offpeak_schedule": {
+        "timezone": "UTC",
+        "peak_days": [
+          "mon",
+          "tue",
+          "wed",
+          "thu",
+          "fri"
+        ],
+        "peak_windows": [
+          "01:00-04:00",
+          "06:00-10:00"
+        ],
+        "weekends": "offpeak",
+        "notes": "Public holidays in China are also off-peak"
+      }
+    },
+    {
+      "id": "deepseek-v4-pro-search",
+      "api_model": "deepseek-v4-pro",
+      "label": "DeepSeek V4 Pro + Web Search",
+      "provider": "deepseek",
+      "base_url": "https://api.deepseek.com",
+      "key_attr": "DEEPSEEK_API_KEY",
+      "thinking_effort": "low",
+      "use_search": true,
+      "pricing_per_1m": {
+        "in": 1.32,
+        "cached_in": 0.044,
+        "out": 3.96
+      },
+      "pricing_offpeak_per_1m": {
+        "in": 0.66,
+        "cached_in": 0.022,
+        "out": 1.98
+      },
+      "status": "active",
+      "effective_until": null,
+      "replacement_id": null,
+      "verified_at": "2026-12-19",
+      "offpeak_schedule": {
+        "timezone": "UTC",
+        "peak_days": [
+          "mon",
+          "tue",
+          "wed",
+          "thu",
+          "fri"
+        ],
+        "peak_windows": [
+          "01:00-04:00",
+          "06:00-10:00"
+        ],
+        "weekends": "offpeak",
+        "notes": "Public holidays in China are also off-peak"
+      }
+    },
+    {
+      "id": "deepseek-flash",
+      "label": "DeepSeek V4.1 Flash",
+      "provider": "deepseek",
+      "base_url": "https://api.deepseek.com",
+      "key_attr": "DEEPSEEK_API_KEY",
+      "thinking_effort": "none",
+      "use_search": false,
+      "pricing_per_1m": {
+        "in": 0.3,
+        "cached_in": 0.006,
+        "out": 1.2
+      },
+      "pricing_offpeak_per_1m": {
+        "in": 0.15,
+        "cached_in": 0.003,
+        "out": 0.6
+      },
+      "status": "active",
+      "effective_until": null,
+      "replacement_id": null,
+      "verified_at": "2026-12-19",
+      "offpeak_schedule": {
+        "timezone": "UTC",
+        "peak_days": [
+          "mon",
+          "tue",
+          "wed",
+          "thu",
+          "fri"
+        ],
+        "peak_windows": [
+          "01:00-04:00",
+          "06:00-10:00"
+        ],
+        "weekends": "offpeak",
+        "notes": "Public holidays in China are also off-peak"
+      }
+    },
+    {
+      "id": "deepseek-flash-search",
+      "api_model": "deepseek-flash",
+      "label": "DeepSeek V4.1 Flash + Web Search",
+      "provider": "deepseek",
+      "base_url": "https://api.deepseek.com",
+      "key_attr": "DEEPSEEK_API_KEY",
+      "thinking_effort": "none",
+      "use_search": true,
+      "pricing_per_1m": {
+        "in": 0.3,
+        "cached_in": 0.006,
+        "out": 1.2
+      },
+      "pricing_offpeak_per_1m": {
+        "in": 0.15,
+        "cached_in": 0.003,
+        "out": 0.6
+      },
+      "status": "active",
+      "effective_until": null,
+      "replacement_id": null,
+      "verified_at": "2026-12-19",
+      "offpeak_schedule": {
+        "timezone": "UTC",
+        "peak_days": [
+          "mon",
+          "tue",
+          "wed",
+          "thu",
+          "fri"
+        ],
+        "peak_windows": [
+          "01:00-04:00",
+          "06:00-10:00"
+        ],
+        "weekends": "offpeak",
+        "notes": "Public holidays in China are also off-peak"
+      }
+    },
+    {
+      "id": "gpt-6.3-astra",
+      "label": "GPT-6.3 Astra",
+      "provider": "openai",
+      "base_url": null,
+      "key_attr": "OPENAI_API_KEY",
+      "thinking_effort": "medium",
+      "pricing_per_1m": {
+        "in": 8.0,
+        "cached_in": 0.4,
+        "out": 40.0
+      },
+      "cache_write_per_1m": {
+        "30m": 10.0,
+        "12h": 20.0
+      },
+      "status": "active",
+      "effective_until": null,
+      "replacement_id": null,
+      "verified_at": "2026-12-19"
+    },
+    {
+      "id": "gpt-6.2-astra",
+      "label": "GPT-6.2 Astra",
+      "provider": "openai",
+      "base_url": null,
+      "key_attr": "OPENAI_API_KEY",
+      "thinking_effort": "medium",
+      "pricing_per_1m": {
+        "in": 8.0,
+        "cached_in": 0.4,
+        "out": 40.0
+      },
+      "cache_write_per_1m": {
+        "30m": 10.0,
+        "12h": 20.0
+      },
+      "status": "active",
+      "effective_until": null,
+      "replacement_id": null,
+      "verified_at": "2026-12-19"
+    },
+    {
+      "id": "gpt-6.2-sol",
+      "label": "GPT-6.2 Sol",
+      "provider": "openai",
+      "base_url": null,
+      "key_attr": "OPENAI_API_KEY",
+      "thinking_effort": "medium",
+      "pricing_per_1m": {
+        "in": 2.0,
+        "cached_in": 0.1,
+        "out": 10.0
+      },
+      "cache_write_per_1m": {
+        "30m": 2.5,
+        "12h": 5.0
+      },
+      "status": "active",
+      "effective_until": null,
+      "replacement_id": null,
+      "verified_at": "2026-12-19"
+    },
+    {
+      "id": "gpt-6.1-sol",
+      "label": "GPT-6.1 Sol",
+      "provider": "openai",
+      "base_url": null,
+      "key_attr": "OPENAI_API_KEY",
+      "thinking_effort": "medium",
+      "pricing_per_1m": {
+        "in": 2.0,
+        "cached_in": 0.1,
+        "out": 10.0
+      },
+      "cache_write_per_1m": {
+        "30m": 2.5,
+        "12h": 5.0
+      },
+      "status": "active",
+      "effective_until": null,
+      "replacement_id": null,
+      "verified_at": "2026-12-19"
+    },
+    {
+      "id": "gpt-6.1-terra",
+      "label": "GPT-6.1 Terra",
+      "provider": "openai",
+      "base_url": null,
+      "key_attr": "OPENAI_API_KEY",
+      "thinking_effort": "medium",
+      "pricing_per_1m": {
+        "in": 1.0,
+        "cached_in": 0.05,
+        "out": 5.0
+      },
+      "cache_write_per_1m": {
+        "30m": 1.25,
+        "12h": 2.5
+      },
+      "status": "active",
+      "effective_until": null,
+      "replacement_id": null,
+      "verified_at": "2026-12-19"
+    },
+    {
+      "id": "gpt-6-sol",
+      "label": "GPT-6 Sol",
+      "provider": "openai",
+      "base_url": null,
+      "key_attr": "OPENAI_API_KEY",
+      "thinking_effort": "medium",
+      "pricing_per_1m": {
+        "in": 2.0,
+        "cached_in": 0.2,
+        "out": 10.0
+      },
+      "cache_write_per_1m": {
+        "30m": 2.5,
+        "12h": 5.0
+      },
+      "status": "active",
+      "effective_until": null,
+      "replacement_id": null,
+      "verified_at": "2026-12-19"
+    },
+    {
+      "id": "gpt-6-luna",
+      "label": "GPT-6 Luna",
+      "provider": "openai",
+      "base_url": null,
+      "key_attr": "OPENAI_API_KEY",
+      "thinking_effort": "low",
+      "pricing_per_1m": {
+        "in": 0.1,
+        "cached_in": 0.01,
+        "out": 0.5
+      },
+      "cache_write_per_1m": {
+        "30m": 0.125,
+        "12h": 0.25
+      },
+      "status": "active",
+      "effective_until": null,
+      "replacement_id": null,
+      "verified_at": "2026-12-19"
+    },
+    {
+      "id": "gpt-5.6-sol",
+      "label": "GPT-5.6 Sol",
+      "provider": "openai",
+      "base_url": null,
+      "key_attr": "OPENAI_API_KEY",
+      "thinking_effort": "medium",
+      "pricing_per_1m": {
+        "in": 5.0,
+        "cached_in": 0.5,
+        "out": 30.0
+      },
+      "cache_write_per_1m": {
+        "30m": 6.25,
+        "12h": 12.5
+      },
+      "status": "active",
+      "effective_until": null,
+      "replacement_id": null,
+      "verified_at": "2026-12-19"
+    },
+    {
+      "id": "gpt-5.6-terra",
+      "label": "GPT-5.6 Terra",
+      "provider": "openai",
+      "base_url": null,
+      "key_attr": "OPENAI_API_KEY",
+      "thinking_effort": "medium",
+      "pricing_per_1m": {
+        "in": 2.0,
+        "cached_in": 0.2,
+        "out": 12.0
+      },
+      "cache_write_per_1m": {
+        "30m": 2.5,
+        "12h": 5.0
+      },
+      "status": "active",
+      "effective_until": null,
+      "replacement_id": null,
+      "verified_at": "2026-12-19"
+    },
+    {
+      "id": "gpt-5.6-luna",
+      "label": "GPT-5.6 Luna",
+      "provider": "openai",
+      "base_url": null,
+      "key_attr": "OPENAI_API_KEY",
+      "thinking_effort": "low",
+      "pricing_per_1m": {
+        "in": 0.2,
+        "cached_in": 0.02,
+        "out": 1.2
+      },
+      "cache_write_per_1m": {
+        "30m": 0.25,
+        "12h": 0.5
+      },
+      "status": "active",
+      "effective_until": null,
+      "replacement_id": null,
+      "verified_at": "2026-12-19"
+    },
+    {
+      "id": "gpt-5.4",
+      "label": "GPT-5.4",
+      "provider": "openai",
+      "base_url": null,
+      "key_attr": "OPENAI_API_KEY",
+      "thinking_effort": "medium",
+      "pricing_per_1m": {
+        "in": 2.5,
+        "cached_in": 0.25,
+        "out": 15.0
+      },
+      "status": "active",
+      "effective_until": null,
+      "replacement_id": null,
+      "verified_at": "2026-12-19"
+    },
+    {
+      "id": "gpt-5.4-mini",
+      "label": "GPT-5.4 mini",
+      "provider": "openai",
+      "base_url": null,
+      "key_attr": "OPENAI_API_KEY",
+      "thinking_effort": "low",
+      "pricing_per_1m": {
+        "in": 0.75,
+        "cached_in": 0.075,
+        "out": 4.5
+      },
+      "status": "active",
+      "effective_until": null,
+      "replacement_id": null,
+      "verified_at": "2026-12-19"
+    },
+    {
+      "id": "gpt-5.4-nano",
+      "label": "GPT-5.4 nano",
+      "provider": "openai",
+      "base_url": null,
+      "key_attr": "OPENAI_API_KEY",
+      "thinking_effort": "low",
+      "pricing_per_1m": {
+        "in": 0.2,
+        "cached_in": 0.02,
+        "out": 1.25
+      },
+      "status": "deprecated",
+      "effective_until": "2027-04-01",
+      "replacement_id": "gpt-6-luna",
+      "verified_at": "2026-12-19"
+    },
+    {
+      "id": "gpt-4.1",
+      "label": "GPT-4.1",
+      "provider": "openai",
+      "base_url": null,
+      "key_attr": "OPENAI_API_KEY",
+      "thinking_effort": "none",
+      "pricing_per_1m": {
+        "in": 2.0,
+        "cached_in": 0.5,
+        "out": 8.0
+      },
+      "status": "deprecated",
+      "effective_until": "2027-01-14",
+      "replacement_id": "gpt-6.1-terra",
+      "verified_at": "2026-12-19"
+    },
+    {
+      "id": "gpt-4.1-mini",
+      "label": "GPT-4.1 mini",
+      "provider": "openai",
+      "base_url": null,
+      "key_attr": "OPENAI_API_KEY",
+      "thinking_effort": "none",
+      "pricing_per_1m": {
+        "in": 0.4,
+        "cached_in": 0.1,
+        "out": 1.6
+      },
+      "status": "deprecated",
+      "effective_until": "2027-01-14",
+      "replacement_id": "gpt-6-luna",
+      "verified_at": "2026-12-19"
+    },
+    {
+      "id": "gpt-4o",
+      "label": "GPT-4o",
+      "provider": "openai",
+      "base_url": null,
+      "key_attr": "OPENAI_API_KEY",
+      "thinking_effort": "none",
+      "pricing_per_1m": {
+        "in": 2.5,
+        "cached_in": 1.25,
+        "out": 10.0
+      },
+      "status": "deprecated",
+      "effective_until": "2027-01-14",
+      "replacement_id": "gpt-6.2-sol",
+      "verified_at": "2026-12-19"
+    },
+    {
+      "id": "gpt-4o-mini",
+      "label": "GPT-4o mini",
+      "provider": "openai",
+      "base_url": null,
+      "key_attr": "OPENAI_API_KEY",
+      "thinking_effort": "none",
+      "pricing_per_1m": {
+        "in": 0.15,
+        "cached_in": 0.075,
+        "out": 0.6
+      },
+      "status": "deprecated",
+      "effective_until": "2027-01-14",
+      "replacement_id": "gpt-6-luna",
+      "verified_at": "2026-12-19"
+    },
+    {
+      "id": "grok-4.3",
+      "label": "Grok 4.3",
+      "provider": "deepseek",
+      "base_url": "https://api.x.ai/v1",
+      "key_attr": "XAI_API_KEY",
+      "thinking_effort": "low",
+      "pricing_per_1m": {
+        "in": 1.25,
+        "cached_in": 0.2,
+        "out": 2.5
+      },
+      "status": "active",
+      "effective_until": null,
+      "replacement_id": null,
+      "verified_at": "2026-12-19"
+    },
+    {
+      "id": "grok-4.6",
+      "label": "Grok 4.6",
+      "provider": "deepseek",
+      "base_url": "https://api.x.ai/v1",
+      "key_attr": "XAI_API_KEY",
+      "thinking_effort": "low",
+      "pricing_per_1m": {
+        "in": 2.0,
+        "cached_in": 0.5,
+        "out": 6.0
+      },
+      "status": "active",
+      "effective_until": null,
+      "replacement_id": null,
+      "verified_at": "2026-12-19"
+    },
+    {
+      "id": "grok-4.7",
+      "label": "Grok 4.7",
+      "provider": "deepseek",
+      "base_url": "https://api.x.ai/v1",
+      "key_attr": "XAI_API_KEY",
+      "thinking_effort": "low",
+      "pricing_per_1m": {
+        "in": 2.0,
+        "cached_in": 0.5,
+        "out": 6.0
+      },
+      "status": "active",
+      "effective_until": null,
+      "replacement_id": null,
+      "verified_at": "2026-12-19"
+    },
+    {
+      "id": "deepseek/deepseek-v4-pro",
+      "label": "DeepSeek V4 Pro (OpenRouter)",
+      "provider": "deepseek",
+      "base_url": "https://openrouter.ai/api/v1",
+      "key_attr": "OPENROUTER_API_KEY",
+      "thinking_effort": "low",
+      "pricing_per_1m": {
+        "in": 0.88,
+        "cached_in": 0.2,
+        "out": 1.51
+      },
+      "status": "active",
+      "effective_until": null,
+      "replacement_id": null,
+      "verified_at": "2026-12-19"
+    },
+    {
+      "id": "openai/gpt-6.1-terra",
+      "label": "GPT-6.1 Terra (OpenRouter)",
+      "provider": "deepseek",
+      "base_url": "https://openrouter.ai/api/v1",
+      "key_attr": "OPENROUTER_API_KEY",
+      "thinking_effort": "low",
+      "pricing_per_1m": {
+        "in": 1.0,
+        "cached_in": 0.05,
+        "out": 5.0
+      },
+      "status": "active",
+      "effective_until": null,
+      "replacement_id": null,
+      "verified_at": "2026-12-19"
+    }
+  ],
+  "extra_pricing_per_1m": {}
+}

@@ -12,10 +12,10 @@ function showModal({ title, body, confirmText = 'Удалить', confirmClass =
     const modal = document.getElementById('confirmModal');
     document.getElementById('modalTitle').innerText = title;
     document.getElementById('modalBody').innerText = body;
-    
+
     const confirmBtn = document.getElementById('modalConfirmBtn');
     confirmBtn.innerText = confirmText;
-    
+
     confirmBtn.className = confirmClass;
     confirmBtn.onclick = () => { closeModal(); onConfirm(); };
 
@@ -26,13 +26,14 @@ function showModal({ title, body, confirmText = 'Удалить', confirmClass =
         cancelBtn.onclick = () => closeModal();
     }
 
+    document.documentElement.style.scrollbarGutter = 'stable';
     modal.style.display = 'flex';
 }
 
 function closeModal() {
     const modal = document.getElementById('confirmModal');
     modal.style.display = 'none';
-    
+
     const cancelBtn = modal.querySelector('.btn-modal-cancel');
     if (cancelBtn) {
         cancelBtn.style.display = 'inline-block';
@@ -51,6 +52,7 @@ function switchTab(tabId, btn) {
     if (tabId === 'evaluateTab') loadEvaluatedData();
     if (tabId === 'importTab') loadPlacesData();
     if (tabId === 'archiveTab' && typeof loadArchiveData === 'function') loadArchiveData();
+    if (tabId === 'settingsTab' && typeof loadSettingsData === 'function') loadSettingsData();
 }
 
 function openClearModal(target) {

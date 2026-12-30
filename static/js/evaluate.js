@@ -2,25 +2,135 @@ let evaluatedItems = [];
 let selectedTableItemId = null;   // Выделенная строка в таблице слева
 let selectedPanelItemId = null;   // Объект, открытый в правой карточке
 let currentPanelItemObj = null;
+let currentPanelPhotos = [];
+let currentPanelPhotoIdx = 0;
+let fetchingPhotoIds = new Set();
+let lightboxPhotos = [];
+let lightboxIdx = 0;
+let lightboxItemId = null;
+let lightboxOnUpdated = null;
 let panelBackStack = [];          // История переходов по соседним объектам [{ id, name }]
 let isBatchRating = false;
 
+let currentCardController = null;
+let currentNearbyController = null;
+let currentPhotosController = null;
+
+const SEARCH_MODEL_STORAGE_KEY = 'selected_search_model';
+const SCORE_MODEL_STORAGE_KEY = 'selected_score_model';
 const GUIDE_MODEL_STORAGE_KEY = 'selected_guide_model';
+const MEDIAN_RUNS_STORAGE_KEY = 'selected_median_runs';
+const VISUAL_OBS_ENABLED_STORAGE_KEY = 'visual_obs_enabled';
+const VISUAL_OBS_MODEL_STORAGE_KEY = 'visual_obs_model';
+const VISUAL_OBS_LAST_SETTINGS_KEY = 'visual_obs_last_settings_model';
+const VISUAL_OBS_USER_OVERRIDE_KEY = 'visual_obs_user_override';
+
+function _populateModelSelect(sel, items, preferredId) {
+    if (!sel || !items || !items.length) return;
+    const validPreferred = items.some(m => m.id === preferredId) ? preferredId : items[0].id;
+    sel.innerHTML = items.map(m =>
+        `<option value="${m.id}" ${m.id === validPreferred ? 'selected' : ''}>${m.label}</option>`
+    ).join('');
+}
+
+function resetMedianRunsToDefault() {
+    const runsSel = document.getElementById('medianRunsSelect');
+    if (!runsSel) return;
+    const hasAuto = [...runsSel.options].some(o => o.value === 'auto');
+    runsSel.value = hasAuto ? 'auto' : '5';
+}
+
+function syncVisualObsSelectVisibility() {
+    const cb = document.getElementById('visualObsEnabled');
+    const sel = document.getElementById('visualObsModelSelect');
+    if (!cb || !sel) return;
+    sel.style.display = cb.checked ? '' : 'none';
+}
+
+function onVisualObsChange() {
+    const cb = document.getElementById('visualObsEnabled');
+    const sel = document.getElementById('visualObsModelSelect');
+    if (cb) {
+        localStorage.setItem(VISUAL_OBS_ENABLED_STORAGE_KEY, cb.checked ? '1' : '0');
+    }
+    if (sel && sel.value) {
+        localStorage.setItem(VISUAL_OBS_MODEL_STORAGE_KEY, sel.value);
+        localStorage.setItem(VISUAL_OBS_USER_OVERRIDE_KEY, '1');
+    }
+    syncVisualObsSelectVisibility();
+    saveSelectedGuideModel();
+}
+
+function _initVisualObsControls(models, defaultModelFromSettings = '') {
+    const cb = document.getElementById('visualObsEnabled');
+    const sel = document.getElementById('visualObsModelSelect');
+    if (!cb || !sel) return;
+
+    const savedEnabled = localStorage.getItem(VISUAL_OBS_ENABLED_STORAGE_KEY) === '1';
+    const savedModel = (localStorage.getItem(VISUAL_OBS_MODEL_STORAGE_KEY) || '').trim();
+    const lastSettingsModel = (localStorage.getItem(VISUAL_OBS_LAST_SETTINGS_KEY) || '').trim();
+    const userOverride = localStorage.getItem(VISUAL_OBS_USER_OVERRIDE_KEY) === '1';
+    const settingsModel = (defaultModelFromSettings || '').trim();
+
+    if (Array.isArray(models) && models.length > 0) {
+        sel.innerHTML = models
+            .filter(m => m && m.id)
+            .map(m => `<option value="${m.id}">${m.label || m.id}</option>`)
+            .join('');
+    }
+
+    let targetModel = '';
+    if (settingsModel && settingsModel !== lastSettingsModel) {
+        // В Настройках выбрали новую модель по умолчанию — синхронизируемся с ней
+        targetModel = settingsModel;
+        localStorage.setItem(VISUAL_OBS_MODEL_STORAGE_KEY, settingsModel);
+        localStorage.setItem(VISUAL_OBS_USER_OVERRIDE_KEY, '0');
+    } else if (settingsModel && !userOverride) {
+        targetModel = settingsModel;
+        localStorage.setItem(VISUAL_OBS_MODEL_STORAGE_KEY, settingsModel);
+    } else {
+        targetModel = savedModel || settingsModel;
+    }
+
+    if (settingsModel) {
+        localStorage.setItem(VISUAL_OBS_LAST_SETTINGS_KEY, settingsModel);
+    }
+
+    cb.checked = savedEnabled;
+    if (targetModel && [...sel.options].some(o => o.value === targetModel)) {
+        sel.value = targetModel;
+    } else if (settingsModel && [...sel.options].some(o => o.value === settingsModel)) {
+        sel.value = settingsModel;
+    }
+    syncVisualObsSelectVisibility();
+}
 
 async function initGuideModelSelector() {
-    const sel = document.getElementById('guideModelSelect');
-    if (!sel) return;
+    const searchSel = document.getElementById('searchModelSelect');
+    const scoreSel = document.getElementById('scoreModelSelect');
+    const guideSel = document.getElementById('guideModelSelect');
+    const runsSel = document.getElementById('medianRunsSelect');
+    if (!searchSel && !scoreSel && !guideSel && !runsSel) return;
+
     try {
         const res = await fetch('/api/ai/models');
         if (!res.ok) return;
         const data = await res.json();
         const models = data.models || [];
-        const saved = localStorage.getItem(GUIDE_MODEL_STORAGE_KEY) || data.default || '';
+        const searchModels = data.search_models || [];
 
-        if (models.length > 0) {
-            sel.innerHTML = models.map(m =>
-                `<option value="${m.id}" ${m.id === saved ? 'selected' : ''}>${m.label}</option>`
-            ).join('');
+        const savedSearch = localStorage.getItem(SEARCH_MODEL_STORAGE_KEY) || data.default_search || 'none';
+        const savedScore = localStorage.getItem(SCORE_MODEL_STORAGE_KEY) || data.default_score || data.default || '';
+        const savedGuide = localStorage.getItem(GUIDE_MODEL_STORAGE_KEY) || data.default_guide || data.default || '';
+
+        _populateModelSelect(searchSel, searchModels, savedSearch);
+        _populateModelSelect(scoreSel, models, savedScore);
+        _populateModelSelect(guideSel, models, savedGuide);
+        _initVisualObsControls(data.all_models || models, data.default_visual_obs_model || '');
+
+        resetMedianRunsToDefault();
+        if (runsSel) {
+            localStorage.setItem(MEDIAN_RUNS_STORAGE_KEY, 'auto');
         }
     } catch (e) {
         console.error('Ошибка загрузки списка моделей:', e);
@@ -28,16 +138,315 @@ async function initGuideModelSelector() {
 }
 
 function saveSelectedGuideModel() {
-    const sel = document.getElementById('guideModelSelect');
-    if (sel && sel.value) {
-        localStorage.setItem(GUIDE_MODEL_STORAGE_KEY, sel.value);
+    const searchSel = document.getElementById('searchModelSelect');
+    const scoreSel = document.getElementById('scoreModelSelect');
+    const guideSel = document.getElementById('guideModelSelect');
+    const obsCb = document.getElementById('visualObsEnabled');
+    const obsSel = document.getElementById('visualObsModelSelect');
+
+    if (searchSel && searchSel.value) {
+        localStorage.setItem(SEARCH_MODEL_STORAGE_KEY, searchSel.value);
+    }
+    if (scoreSel && scoreSel.value) {
+        localStorage.setItem(SCORE_MODEL_STORAGE_KEY, scoreSel.value);
+    }
+    if (guideSel && guideSel.value) {
+        localStorage.setItem(GUIDE_MODEL_STORAGE_KEY, guideSel.value);
+    }
+    if (obsCb) {
+        localStorage.setItem(VISUAL_OBS_ENABLED_STORAGE_KEY, obsCb.checked ? '1' : '0');
+    }
+    if (obsSel && obsSel.value) {
+        localStorage.setItem(VISUAL_OBS_MODEL_STORAGE_KEY, obsSel.value);
     }
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+    _initVisualObsControls([]);
     initGuideModelSelector();
-    refreshAnchorsCount();
 });
+
+document.addEventListener('keydown', (e) => {
+    const lbModal = document.getElementById('photoLightboxModal');
+    if (lbModal && lbModal.style.display === 'flex') {
+        if (e.key === 'Escape') closePhotoLightbox();
+        else if (e.key === 'ArrowLeft') stepLightboxPhoto(-1);
+        else if (e.key === 'ArrowRight') stepLightboxPhoto(1);
+        return;
+    }
+    if (e.key === 'Escape') {
+        const modal = document.getElementById('scoreLogModal');
+        if (modal && modal.style.display === 'flex') {
+            closeScoreLogModal();
+        }
+    }
+});
+
+function openPhotoLightbox(photos, idx = 0, itemId = null, onUpdated = null) {
+    if (!photos || !photos.length) return;
+    lightboxPhotos = [...photos];
+    lightboxIdx = ((idx % lightboxPhotos.length) + lightboxPhotos.length) % lightboxPhotos.length;
+    lightboxItemId = itemId;
+    lightboxOnUpdated = typeof onUpdated === 'function' ? onUpdated : null;
+
+    const delBtn = document.getElementById('btnDeleteLightboxPhoto');
+    if (delBtn) {
+        delBtn.style.display = lightboxItemId ? 'inline-block' : 'none';
+        delBtn.disabled = false;
+    }
+
+    const modal = document.getElementById('photoLightboxModal');
+    if (!modal) return;
+    renderLightboxPhoto();
+    modal.style.display = 'flex';
+}
+
+function renderLightboxPhoto() {
+    const img = document.getElementById('photoLightboxImg');
+    const cap = document.getElementById('photoLightboxCaption');
+    if (!lightboxPhotos.length) {
+        closePhotoLightbox();
+        return;
+    }
+    lightboxIdx = ((lightboxIdx % lightboxPhotos.length) + lightboxPhotos.length) % lightboxPhotos.length;
+    if (img) img.src = lightboxPhotos[lightboxIdx];
+    if (cap) cap.innerText = `Фото ${lightboxIdx + 1} из ${lightboxPhotos.length}`;
+}
+
+function stepLightboxPhoto(delta) {
+    if (!lightboxPhotos.length) return;
+    lightboxIdx = ((lightboxIdx + delta) % lightboxPhotos.length + lightboxPhotos.length) % lightboxPhotos.length;
+    renderLightboxPhoto();
+}
+
+async function deleteLightboxPhoto() {
+    if (!lightboxItemId || !lightboxPhotos.length) return;
+    const targetUrl = lightboxPhotos[lightboxIdx];
+    const delBtn = document.getElementById('btnDeleteLightboxPhoto');
+    if (delBtn) delBtn.disabled = true;
+
+    try {
+        const res = await fetch(`/api/evaluated/${lightboxItemId}/delete_photo`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ image: targetUrl }),
+        });
+        if (!res.ok) {
+            alert('Не удалось удалить фото из галереи.');
+            return;
+        }
+        const data = await res.json();
+        const nextPhotos = Array.isArray(data.images)
+            ? data.images
+            : lightboxPhotos.filter(u => u !== targetUrl);
+        const nextCover = data.image !== undefined ? data.image : (nextPhotos[0] || '');
+
+        lightboxPhotos = nextPhotos;
+        if (lightboxIdx >= lightboxPhotos.length) {
+            lightboxIdx = Math.max(0, lightboxPhotos.length - 1);
+        }
+
+        const cachedItem = evaluatedItems.find(it => it.id === lightboxItemId);
+        if (cachedItem) {
+            cachedItem.images = nextPhotos;
+            cachedItem.image = nextCover;
+        }
+
+        if (selectedPanelItemId === lightboxItemId) {
+            currentPanelPhotos = [...nextPhotos];
+            if (currentPanelPhotoIdx >= currentPanelPhotos.length) {
+                currentPanelPhotoIdx = Math.max(0, currentPanelPhotos.length - 1);
+            }
+            if (currentPanelItemObj) {
+                currentPanelItemObj.images = currentPanelPhotos;
+                currentPanelItemObj.image = nextCover;
+            }
+            renderPanelGallery();
+        }
+
+        if (lightboxOnUpdated) {
+            lightboxOnUpdated(nextPhotos, nextCover);
+        }
+
+        if (!lightboxPhotos.length) {
+            closePhotoLightbox();
+        } else {
+            renderLightboxPhoto();
+        }
+    } catch (e) {
+        console.error('Ошибка удаления фото:', e);
+        alert('Сбой запроса при удалении фото.');
+    } finally {
+        if (delBtn && document.getElementById('photoLightboxModal')?.style.display === 'flex') {
+            delBtn.disabled = false;
+        }
+    }
+}
+
+function closePhotoLightbox() {
+    const modal = document.getElementById('photoLightboxModal');
+    if (modal) modal.style.display = 'none';
+    lightboxPhotos = [];
+    lightboxIdx = 0;
+    lightboxItemId = null;
+    lightboxOnUpdated = null;
+}
+
+function renderPanelGallery() {
+    const imgContainer = document.getElementById('panelImageContainer');
+    const counterEl = document.getElementById('panelPhotoCounter');
+    const coverBtn = document.getElementById('btnSetCoverPhoto');
+    if (!imgContainer) return;
+
+    if (!currentPanelPhotos.length) {
+        imgContainer.innerHTML = `<span style="color: #6b7280; font-size: 12px;">Изображение отсутствует</span>`;
+        if (counterEl) counterEl.innerText = '';
+        if (coverBtn) coverBtn.style.display = 'none';
+        return;
+    }
+
+    currentPanelPhotoIdx = ((currentPanelPhotoIdx % currentPanelPhotos.length) + currentPanelPhotos.length) % currentPanelPhotos.length;
+    const currentUrl = currentPanelPhotos[currentPanelPhotoIdx];
+    const hasMany = currentPanelPhotos.length > 1;
+    const itemIdForLightbox = currentPanelItemObj?.id || selectedPanelItemId;
+
+    const existingImg = imgContainer.querySelector('img[data-gallery-img]');
+    const sameSlideDisplayed = existingImg && existingImg.getAttribute('src') === currentUrl;
+
+    if (!sameSlideDisplayed) {
+        imgContainer.innerHTML = `
+            <img data-gallery-img="1" src="${currentUrl}" onclick="openPhotoLightbox(currentPanelPhotos, currentPanelPhotoIdx, ${itemIdForLightbox})" title="Нажмите для увеличения" style="max-width: 100%; max-height: 100%; border-radius: 4px; object-fit: cover; cursor: zoom-in;" onerror="this.parentElement.innerHTML='<span style=\\'color:#6b7280; font-size:12px;\\'>Не удалось загрузить фото</span>'">
+        `;
+    }
+
+    const hasNav = Boolean(imgContainer.querySelector('[data-gallery-nav]'));
+    if (hasMany && !hasNav) {
+        imgContainer.insertAdjacentHTML('beforeend', `
+            <button data-gallery-nav="1" onclick="stepPanelPhoto(-1); event.stopPropagation();" style="position: absolute; left: 6px; top: 50%; transform: translateY(-50%); background: rgba(17,24,39,0.78); color: #fff; border: 1px solid rgba(255,255,255,0.2); border-radius: 50%; width: 26px; height: 26px; font-size: 15px; line-height: 1; cursor: pointer; padding: 0;">‹</button>
+            <button data-gallery-nav="1" onclick="stepPanelPhoto(1); event.stopPropagation();" style="position: absolute; right: 6px; top: 50%; transform: translateY(-50%); background: rgba(17,24,39,0.78); color: #fff; border: 1px solid rgba(255,255,255,0.2); border-radius: 50%; width: 26px; height: 26px; font-size: 15px; line-height: 1; cursor: pointer; padding: 0;">›</button>
+        `);
+    } else if (!hasMany && hasNav) {
+        imgContainer.querySelectorAll('[data-gallery-nav]').forEach(el => el.remove());
+    }
+
+    if (counterEl) {
+        counterEl.innerText = hasMany ? `Фото ${currentPanelPhotoIdx + 1} / ${currentPanelPhotos.length}` : '1 фото';
+    }
+    if (coverBtn) {
+        const isAlreadyCover = currentPanelItemObj && currentPanelItemObj.image === currentUrl;
+        coverBtn.style.display = (hasMany && !isAlreadyCover) ? 'inline-block' : 'none';
+    }
+}
+
+function stepPanelPhoto(delta) {
+    if (!currentPanelPhotos.length) return;
+    currentPanelPhotoIdx += delta;
+    renderPanelGallery();
+}
+
+function updateFetchPhotosButtonState(itemId) {
+    const btn = document.getElementById('btnFetchMorePhotos');
+    if (!btn) return;
+    const isLoading = fetchingPhotoIds.has(itemId);
+    btn.disabled = isLoading;
+    btn.innerText = isLoading ? '⏳ Загрузка...' : '🖼 Ещё фото';
+}
+
+async function fetchMorePanelPhotos(mode = 'full') {
+    if (!selectedPanelItemId) return;
+    const targetId = selectedPanelItemId;
+    if (fetchingPhotoIds.has(targetId)) return;
+
+    if (currentPhotosController) currentPhotosController.abort();
+    currentPhotosController = new AbortController();
+
+    fetchingPhotoIds.add(targetId);
+    updateFetchPhotosButtonState(targetId);
+
+    let switchedToFirstNew = false;
+
+    try {
+        const res = await fetch(`/api/evaluated/${targetId}/fetch_photos`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ mode }),
+            signal: currentPhotosController.signal,
+        });
+
+        if (!res.ok || !res.body) return;
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder('utf-8');
+        let buffer = '';
+
+        while (true) {
+            const { value, done } = await reader.read();
+            if (done) break;
+
+            buffer += decoder.decode(value, { stream: true });
+            const chunks = buffer.split('\n\n');
+            buffer = chunks.pop() || '';
+
+            for (const chunk of chunks) {
+                const line = chunk.split('\n').find(l => l.startsWith('data: '));
+                if (!line) continue;
+
+                let evt;
+                try {
+                    evt = JSON.parse(line.slice(6));
+                } catch (e) {
+                    continue;
+                }
+
+                if (selectedPanelItemId !== targetId) continue;
+
+                if (evt.type === 'init' || evt.type === 'photo' || evt.type === 'done') {
+                    const prevLen = currentPanelPhotos.length;
+                    currentPanelPhotos = evt.images || [];
+                    if (currentPanelItemObj) {
+                        currentPanelItemObj.images = currentPanelPhotos;
+                        currentPanelItemObj.image = evt.image || currentPanelItemObj.image;
+                    }
+
+                    if (evt.type === 'photo' && !switchedToFirstNew && currentPanelPhotos.length > prevLen) {
+                        switchedToFirstNew = true;
+                        currentPanelPhotoIdx = currentPanelPhotos.length - 1;
+                    }
+
+                    renderPanelGallery();
+                }
+            }
+        }
+    } catch (e) {
+        if (e.name === 'AbortError') return;
+        console.error('Ошибка потоковой загрузки галереи:', e);
+    } finally {
+        fetchingPhotoIds.delete(targetId);
+        if (selectedPanelItemId === targetId) {
+            updateFetchPhotosButtonState(targetId);
+        }
+    }
+}
+
+async function setCurrentPhotoAsCover() {
+    if (!selectedPanelItemId || !currentPanelPhotos.length) return;
+    const coverUrl = currentPanelPhotos[currentPanelPhotoIdx];
+    const res = await fetch(`/api/evaluated/${selectedPanelItemId}/set_cover`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ image: coverUrl }),
+    });
+    if (res.ok) {
+        const data = await res.json();
+        currentPanelPhotos = data.images || currentPanelPhotos;
+        currentPanelPhotoIdx = 0;
+        if (currentPanelItemObj) {
+            currentPanelItemObj.image = data.image;
+            currentPanelItemObj.images = currentPanelPhotos;
+        }
+        renderPanelGallery();
+    }
+}
 
 async function loadEvaluatedData() {
     const res = await fetch('/api/evaluated');
@@ -82,7 +491,7 @@ function renderEvaluatedTable(items) {
         } else if (isImported) {
             tr.style.opacity = '0.7';
         }
-        
+
         tr.onclick = (e) => {
             if (e.target.tagName === 'INPUT' || e.target.tagName === 'BUTTON' || e.target.tagName === 'A' || e.target.tagName === 'TEXTAREA') return;
             selectTableItem(item.id);
@@ -129,7 +538,7 @@ function renderEvaluatedTable(items) {
 
         if (item.rating_comment && item.rating_comment.trim() !== '' && !isRejected) {
             const comment = item.rating_comment.trim();
-            const isFullGuide = comment.length > 650;
+            const isFullGuide = comment.length > 1000;
             const isBlitz = comment.startsWith('Блиц-оценка:');
             const isQuickAudit = /(?:суть|вердикт|verdict|essence|quick audit)/i.test(comment);
 
@@ -137,7 +546,7 @@ function renderEvaluatedTable(items) {
                 tagsHtml += `<span style="display: inline-block; background: rgba(20, 184, 166, 0.15); color: #2dd4bf; font-size: 11px; padding: 2px 6px; border-radius: 4px; border: 1px solid rgba(20, 184, 166, 0.3); margin-left: 4px;">⚡ Пройдена блиц-оценка</span>`;
             } else if (isFullGuide) {
                 tagsHtml += `<span style="display: inline-block; background: rgba(52, 211, 153, 0.15); color: #34d399; font-size: 11px; padding: 2px 6px; border-radius: 4px; border: 1px solid rgba(52, 211, 153, 0.3); margin-left: 4px;">📖 Есть подробный гайд</span>`;
-            } else if (isQuickAudit || comment.length <= 650) {
+            } else if (isQuickAudit || comment.length <= 1000) {
                 tagsHtml += `<span style="display: inline-block; background: rgba(139, 92, 246, 0.15); color: #a78bfa; font-size: 11px; padding: 2px 6px; border-radius: 4px; border: 1px solid rgba(139, 92, 246, 0.3); margin-left: 4px;">⚡ Экспресс-аудит</span>`;
             }
         }
@@ -199,11 +608,15 @@ function updatePanelBackButton() {
     }
 }
 
-// Выбор строки в таблице слева: обновляет и фокус в таблице, и правую карточку
 async function selectTableItem(id) {
+    const isSwitchingItem = selectedTableItemId !== id;
     selectedTableItemId = id;
     panelBackStack = [];
     updatePanelBackButton();
+
+    if (isSwitchingItem) {
+        resetMedianRunsToDefault();
+    }
 
     document.querySelectorAll('#evaluatedTableBody tr').forEach(tr => tr.classList.remove('selected-row'));
     const activeRow = document.getElementById(`eval-row-${id}`);
@@ -212,32 +625,52 @@ async function selectTableItem(id) {
     await loadPanelItemOnly(id);
 }
 
-// Загрузка объекта ТОЛЬКО в правую панель (не меняя выделение в таблице слева)
 async function loadPanelItemOnly(id) {
+    const isSwitchingPanelItem = selectedPanelItemId !== null && selectedPanelItemId !== id;
     selectedPanelItemId = id;
+    if (isSwitchingPanelItem) {
+        resetMedianRunsToDefault();
+    }
+
     toggleEditComment(false);
     toggleEditList(false);
 
-    const res = await fetch(`/api/evaluated/${id}`);
-    if (!res.ok) return;
-    const item = await res.json();
+    if (currentCardController) currentCardController.abort();
+    if (currentNearbyController) currentNearbyController.abort();
+    if (currentPhotosController) currentPhotosController.abort();
+    currentCardController = new AbortController();
+
+    let item;
+    try {
+        const res = await fetch(`/api/evaluated/${id}`, {
+            signal: currentCardController.signal
+        });
+        if (!res.ok) return;
+        item = await res.json();
+    } catch (err) {
+        if (err.name === 'AbortError') return;
+        console.error('Ошибка загрузки карточки:', err);
+        return;
+    }
+
+    if (selectedPanelItemId !== id) return;
     currentPanelItemObj = item;
 
     const panel = document.getElementById('previewPanel');
     panel.style.display = 'flex';
-    
+
     const archiveMark = item.hidden === 1 ? ' [Архив]' : '';
     document.getElementById('panelTitle').innerText = item.name + (item.original_name ? ` (${item.original_name})` : '') + archiveMark;
 
     document.getElementById('panelTargetListName').innerText = item.list_name || 'Хочу посетить';
     document.getElementById('panelTargetListInput').value = item.list_name || 'Хочу посетить';
 
-    const imgContainer = document.getElementById('panelImageContainer');
-    if (item.image) {
-        imgContainer.innerHTML = `<img src="${item.image}" style="max-width: 100%; max-height: 100%; border-radius: 4px; object-fit: cover;" onerror="this.parentElement.innerHTML='<span style=\\'color:#6b7280; font-size:12px;\\'>Не удалось загрузить фото</span>'">`;
-    } else {
-        imgContainer.innerHTML = `<span style="color: #6b7280; font-size: 12px;">Изображение отсутствует</span>`;
-    }
+    currentPanelPhotos = Array.isArray(item.images) && item.images.length
+        ? item.images
+        : (item.image ? [item.image] : []);
+    currentPanelPhotoIdx = 0;
+    renderPanelGallery();
+    updateFetchPhotosButtonState(id);
 
     const linksContainer = document.getElementById('panelLinks');
     let linksHtml = '';
@@ -257,11 +690,17 @@ async function loadPanelItemOnly(id) {
         if (ratingVal >= 8.0) color = '#4ade80';
         else if (ratingVal >= 6.5) color = '#a3e635';
         else if (ratingVal >= 4.5) color = '#facc15';
-        
+
         ratingHtml = `<strong style="color: ${color};">Рейтинг: ${ratingVal.toFixed(1)}</strong>`;
     }
     document.getElementById('panelRating').innerHTML = ratingHtml;
-    
+
+    const logBtn = document.getElementById('btnViewScoreLog');
+    if (logBtn) {
+        const hasLog = Boolean(item.score_log && item.score_log.trim() !== '');
+        logBtn.style.display = hasLog ? 'inline-block' : 'none';
+    }
+
     const commentText = item.rating_comment || '';
     document.getElementById('panelTextContent').innerText = commentText || 'Нажмите «Экспресс-аудит», чтобы оценить перспективность объекта.';
     document.getElementById('panelTextEditArea').value = commentText;
@@ -269,7 +708,53 @@ async function loadPanelItemOnly(id) {
     loadNearbyItems(id);
 }
 
-// Переход по соседу: не сдвигает фокус в таблице слева, запоминает историю для кнопки «Назад»
+function openScoreLogModal() {
+    if (!currentPanelItemObj || !currentPanelItemObj.score_log) return;
+    const modal = document.getElementById('scoreLogModal');
+    const titleEl = document.getElementById('scoreLogModalTitle');
+    const bodyEl = document.getElementById('scoreLogModalBody');
+    if (!modal || !titleEl || !bodyEl) return;
+
+    const titleText = currentPanelItemObj.name + (currentPanelItemObj.original_name ? ` (${currentPanelItemObj.original_name})` : '');
+    titleEl.innerText = `📊 Лог оценки: ${titleText}`;
+    bodyEl.textContent = currentPanelItemObj.score_log;
+    modal.style.display = 'flex';
+}
+
+function closeScoreLogModal() {
+    const modal = document.getElementById('scoreLogModal');
+    if (modal) modal.style.display = 'none';
+}
+
+async function copyScoreLogText() {
+    const bodyEl = document.getElementById('scoreLogModalBody');
+    const btn = document.getElementById('btnCopyScoreLog');
+    const textToCopy = bodyEl ? bodyEl.textContent : '';
+    if (!textToCopy) return;
+
+    const originalHtml = btn ? btn.innerHTML : '';
+    try {
+        await navigator.clipboard.writeText(textToCopy);
+    } catch (err) {
+        const textarea = document.createElement('textarea');
+        textarea.value = textToCopy;
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textarea);
+    }
+    if (btn) {
+        btn.innerHTML = '✓ Скопировано';
+        btn.style.color = '#4ade80';
+        setTimeout(() => {
+            btn.innerHTML = originalHtml;
+            btn.style.color = '';
+        }, 1500);
+    }
+}
+
 async function openNearbyItem(id) {
     if (currentPanelItemObj && currentPanelItemObj.id !== id) {
         panelBackStack.push({
@@ -281,7 +766,6 @@ async function openNearbyItem(id) {
     await loadPanelItemOnly(id);
 }
 
-// Возврат на шаг назад по кнопке «← Назад»
 async function goBackPanelItem() {
     if (panelBackStack.length === 0) return;
     const prev = panelBackStack.pop();
@@ -297,8 +781,13 @@ async function loadNearbyItems(id) {
     box.style.display = 'none';
     listEl.innerHTML = '';
 
+    if (currentNearbyController) currentNearbyController.abort();
+    currentNearbyController = new AbortController();
+
     try {
-        const res = await fetch(`/api/evaluated/${id}/nearby?radius_km=100&limit=5`);
+        const res = await fetch(`/api/evaluated/${id}/nearby?radius_km=100&limit=5`, {
+            signal: currentNearbyController.signal
+        });
         if (!res.ok || selectedPanelItemId !== id) return;
         const items = await res.json();
 
@@ -350,6 +839,7 @@ async function loadNearbyItems(id) {
 
         box.style.display = 'block';
     } catch (e) {
+        if (e.name === 'AbortError') return;
         console.error('Ошибка загрузки ближайших объектов:', e);
     }
 }
@@ -408,13 +898,13 @@ function toggleEditComment(showEdit) {
 async function saveCommentEdit() {
     if (!selectedPanelItemId) return;
     const newText = document.getElementById('panelTextEditArea').value;
-    
+
     const res = await fetch(`/api/evaluated/${selectedPanelItemId}/update`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ rating_comment: newText })
     });
-    
+
     if (res.ok) {
         if (currentPanelItemObj) currentPanelItemObj.rating_comment = newText;
         document.getElementById('panelTextContent').innerText = newText;
@@ -438,13 +928,13 @@ function toggleEditList(showEdit) {
 async function saveListEdit() {
     if (!selectedPanelItemId) return;
     const newList = document.getElementById('panelTargetListInput').value.trim() || 'Хочу посетить';
-    
+
     const res = await fetch(`/api/evaluated/${selectedPanelItemId}/update`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ list_name: newList })
     });
-    
+
     if (res.ok) {
         if (currentPanelItemObj) currentPanelItemObj.list_name = newList;
         document.getElementById('panelTargetListName').innerText = newList;
@@ -458,38 +948,60 @@ async function saveListEdit() {
 async function rateSelectedPanelItem(fullDescription = false) {
     if (!selectedPanelItemId) return;
     toggleEditComment(false);
-    
+
     const resMeta = await fetch(`/api/evaluated/${selectedPanelItemId}`);
     if (!resMeta.ok) return;
     const item = await resMeta.json();
 
-    const sel = document.getElementById('guideModelSelect');
-    const selectedModel = sel ? sel.value : '';
+    const searchSel = document.getElementById('searchModelSelect');
+    const scoreSel = document.getElementById('scoreModelSelect');
+    const guideSel = document.getElementById('guideModelSelect');
+    const runsSel = document.getElementById('medianRunsSelect');
+    const obsCb = document.getElementById('visualObsEnabled');
+    const obsSel = document.getElementById('visualObsModelSelect');
+
+    const selectedSearchModel = searchSel ? searchSel.value : 'none';
+    const selectedScoreModel = scoreSel ? scoreSel.value : '';
+    const selectedGuideModel = guideSel ? guideSel.value : '';
+    const rawRuns = runsSel ? runsSel.value : 'auto';
+    const selectedMedianRuns = rawRuns === 'auto' ? null : Math.max(1, Math.min(9, parseInt(rawRuns, 10) || 3));
+    const visualObsEnabled = obsCb ? Boolean(obsCb.checked) : (localStorage.getItem(VISUAL_OBS_ENABLED_STORAGE_KEY) === '1');
+    const visualObsModel = (obsSel && obsSel.value) || localStorage.getItem(VISUAL_OBS_MODEL_STORAGE_KEY) || '';
 
     const textDiv = document.getElementById('panelTextContent');
     textDiv.innerText = fullDescription
-        ? `🤖 Генерация полного описания (${selectedModel || 'AI'})...`
+        ? `🤖 Генерация полного описания:\n1. Поиск: ${selectedSearchModel}\n2. Оценка: ${selectedScoreModel || 'AI'} (${selectedMedianRuns ?? 'auto'} прог.)\n3. Гид: ${selectedGuideModel || 'AI'}${visualObsEnabled ? `\n+ Фото-дескриптор: ${visualObsModel || 'из настроек'}` : ''}...`
         : '⚡ Экспресс-аудит объекта (дешево)...';
+
+    const payload = {
+        id: item.id,
+        name: item.name,
+        original_name: item.original_name || '',
+        address: item.address || '',
+        full_description: fullDescription,
+        model_name: selectedGuideModel,
+        search_model: selectedSearchModel,
+        score_model: selectedScoreModel,
+        guide_model: selectedGuideModel,
+        visual_obs_enabled: visualObsEnabled,
+        visual_obs_model: visualObsModel,
+    };
+    if (selectedMedianRuns !== null) {
+        payload.median_runs = selectedMedianRuns;
+    }
 
     try {
         const res = await fetch('/api/ai/rate_place', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ 
-                id: item.id,
-                name: item.name, 
-                original_name: item.original_name || '', 
-                address: item.address || '',
-                full_description: fullDescription,
-                model_name: selectedModel
-            })
+            body: JSON.stringify(payload)
         });
         const data = await res.json();
         if (res.ok && data.status === 'success') {
             loadPanelItemOnly(selectedPanelItemId);
             loadEvaluatedData();
         } else {
-            textDiv.innerText = 'Ошибка при генерации.';
+            textDiv.innerText = data.message || 'Ошибка при генерации.';
         }
     } catch (e) {
         textDiv.innerText = 'Сбой запроса к серверу.';
@@ -619,6 +1131,11 @@ async function transferCurrentPanelItem() {
     });
     const data = await res.json();
     if (res.ok) {
+        await loadEvaluatedData();
+        if (typeof loadPlacesData === 'function') {
+            await loadPlacesData(true);
+        }
+
         if (data.added_count > 0) {
             showModal({
                 title: "Успешно",
@@ -637,10 +1154,6 @@ async function transferCurrentPanelItem() {
                 singleButton: true,
                 onConfirm: () => {}
             });
-        }
-        loadEvaluatedData();
-        if (typeof loadPlacesData === 'function') {
-            loadPlacesData(true);
         }
     }
 }
@@ -721,306 +1234,4 @@ async function repairMissingTripItems() {
             btn.innerText = '🔧 Дозагрузить пустые (Trip)';
         }
     }
-}
-
-// --- Управление калибровочными эталонами оценки ---
-
-let anchorsGroupMode = 'score'; // 'score' | 'category'
-const expandedAnchorIds = new Set();
-const collapsedAnchorGroups = new Set();
-
-function updateAnchorCategoryDatalist(anchors) {
-    const datalist = document.getElementById('anchorCategoryOptions');
-    if (!datalist) return;
-
-    const uniqueCategories = Array.from(
-        new Set(
-            (anchors || [])
-                .map(a => (a.category || '').trim())
-                .filter(Boolean)
-        )
-    ).sort((a, b) => a.localeCompare(b, 'ru'));
-
-    datalist.innerHTML = uniqueCategories
-        .map(cat => `<option value="${escapeHtml(cat)}"></option>`)
-        .join('');
-}
-
-async function refreshAnchorsCount() {
-    try {
-        const res = await fetch('/api/anchors');
-        if (!res.ok) return;
-        const list = await res.json();
-        updateAnchorCategoryDatalist(list);
-        const activeCount = list.filter(x => x.is_active).length;
-        const badge = document.getElementById('anchorsCountBadge');
-        if (badge) badge.innerText = `${activeCount}/${list.length}`;
-    } catch (e) {}
-}
-
-function openAddAnchorModal() {
-    if (!currentPanelItemObj) return;
-    const item = currentPanelItemObj;
-
-    document.getElementById('anchorNameInput').value = item.name || '';
-    document.getElementById('anchorLocationInput').value = item.osm_location || item.search_region || item.address || '';
-    document.getElementById('anchorCategoryInput').value = '';
-    const parsedScore = parseFloat(item.rating);
-    document.getElementById('anchorScoreInput').value = !isNaN(parsedScore) ? parsedScore.toFixed(1) : '7.0';
-
-    const rawComment = item.rating_comment || '';
-    const auditSplit = rawComment.split(/={3,}\s*AUDIT\s*={3,}/i);
-    let draftRationale = '';
-
-    if (auditSplit.length > 1) {
-        draftRationale = auditSplit[1]
-            .split('\n')
-            .filter(line => {
-                const l = line.trim();
-                if (!l) return false;
-                if (/^[-*•]?\s*(TITLE_ORIG|TITLE_TRANSLIT|TITLE_RU|ANCHOR_MATCH|Audit|SCORE|VERDICT)\s*:/i.test(l)) return false;
-                if (/^[\d.\s+\-]+$/.test(l)) return false;
-                return true;
-            })
-            .join('\n')
-            .trim();
-    } else {
-        draftRationale = rawComment
-            .replace(/^Блиц-оценка:\s*/i, '')
-            .replace(/Личный рейтинг:.*$/im, '')
-            .trim();
-    }
-
-    document.getElementById('anchorRationaleInput').value = draftRationale;
-    document.getElementById('addAnchorModal').style.display = 'flex';
-}
-
-function closeAddAnchorModal() {
-    document.getElementById('addAnchorModal').style.display = 'none';
-}
-
-async function submitNewAnchor() {
-    const payload = {
-        name: document.getElementById('anchorNameInput').value.trim(),
-        original_name: currentPanelItemObj ? (currentPanelItemObj.original_name || '') : '',
-        location: document.getElementById('anchorLocationInput').value.trim(),
-        category: document.getElementById('anchorCategoryInput').value.trim(),
-        target_score: parseFloat(document.getElementById('anchorScoreInput').value),
-        rationale: document.getElementById('anchorRationaleInput').value.trim(),
-    };
-
-    const res = await fetch('/api/anchors', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-    });
-
-    if (res.ok) {
-        closeAddAnchorModal();
-        refreshAnchorsCount();
-        showModal({
-            title: 'Эталон сохранён',
-            body: `Объект «${payload.name}» с целевой оценкой ${payload.target_score.toFixed(1)} добавлен в калибровку.`,
-            confirmText: 'Отлично',
-            confirmClass: 'btn-modal-success',
-            singleButton: true,
-            onConfirm: () => {},
-        });
-    } else {
-        const err = await res.json();
-        alert(err.message || 'Ошибка сохранения эталона');
-    }
-}
-
-function setAnchorsGroupMode(mode) {
-    anchorsGroupMode = mode;
-    const btnScore = document.getElementById('btnGroupByScore');
-    const btnCat = document.getElementById('btnGroupByCategory');
-    if (btnScore && btnCat) {
-        btnScore.style.background = mode === 'score' ? '#3b82f6' : 'transparent';
-        btnScore.style.color = mode === 'score' ? '#fff' : '#b0b3b8';
-        btnCat.style.background = mode === 'category' ? '#3b82f6' : 'transparent';
-        btnCat.style.color = mode === 'category' ? '#fff' : '#b0b3b8';
-    }
-    renderAnchorsManagerList();
-}
-
-function toggleAnchorGroup(groupStateKey) {
-    if (collapsedAnchorGroups.has(groupStateKey)) {
-        collapsedAnchorGroups.delete(groupStateKey);
-    } else {
-        collapsedAnchorGroups.add(groupStateKey);
-    }
-    renderAnchorsManagerList();
-}
-
-function toggleAnchorRationale(id) {
-    const box = document.getElementById(`anchor-rationale-box-${id}`);
-    const btn = document.getElementById(`anchor-toggle-btn-${id}`);
-    if (!box) return;
-
-    const isHidden = box.style.display === 'none';
-    box.style.display = isHidden ? 'block' : 'none';
-    if (isHidden) {
-        expandedAnchorIds.add(id);
-        if (btn) btn.innerText = '▴ Свернуть';
-    } else {
-        expandedAnchorIds.delete(id);
-        if (btn) btn.innerText = '▾ Текст';
-    }
-}
-
-function _getScoreBucket(score) {
-    if (score >= 9.0) return { key: '9.0+', title: '🏆 9.0+ — Шедевры (World Must See)', order: 1, color: '#4ade80' };
-    if (score >= 8.0) return { key: '8.0-8.9', title: '🌟 8.0–8.9 — Сильные региональные хиты', order: 2, color: '#a3e635' };
-    if (score >= 6.5) return { key: '6.5-7.9', title: '👍 6.5–7.9 — Крепкие остановки по маршруту', order: 3, color: '#38bdf8' };
-    if (score >= 5.0) return { key: '5.0-6.4', title: '⚖️ 5.0–6.4 — Средние / спорные / новоделы', order: 4, color: '#fbbf24' };
-    return { key: '<5.0', title: '🚫 Ниже 5.0 — Проходные / отсев', order: 5, color: '#f87171' };
-}
-
-function _getFirstRationaleLine(rationale) {
-    const lines = (rationale || '').split('\n').map(l => l.trim()).filter(Boolean);
-    if (!lines.length) return 'Без описания';
-    if (/^[-*•]?\s*Base\s*:?\s*$/i.test(lines[0]) && lines.length > 1) {
-        return lines[1].replace(/^[-*•]\s*/, '');
-    }
-    return lines[0].replace(/^[-*•]\s*/, '');
-}
-
-async function openAnchorsManagerModal() {
-    document.getElementById('anchorsManagerModal').style.display = 'flex';
-    await renderAnchorsManagerList();
-}
-
-function closeAnchorsManagerModal() {
-    document.getElementById('anchorsManagerModal').style.display = 'none';
-}
-
-async function renderAnchorsManagerList() {
-    const container = document.getElementById('anchorsListContainer');
-    container.innerHTML = '<div style="color: #9ca3af; padding: 15px;">Загрузка...</div>';
-
-    const res = await fetch('/api/anchors');
-    const anchors = await res.json();
-    updateAnchorCategoryDatalist(anchors);
-
-    if (!anchors.length) {
-        container.innerHTML = '<div style="color: #9ca3af; padding: 20px; text-align: center;">Эталонов пока нет. Откройте любой объект и нажмите «⚖️ В эталоны».</div>';
-        return;
-    }
-
-    const groupsMap = new Map();
-    anchors.forEach(a => {
-        const score = Number(a.target_score) || 0;
-        if (anchorsGroupMode === 'score') {
-            const bucket = _getScoreBucket(score);
-            const stateKey = `score:${bucket.key}`;
-            if (!groupsMap.has(stateKey)) {
-                groupsMap.set(stateKey, { stateKey, title: bucket.title, order: bucket.order, color: bucket.color, items: [] });
-            }
-            groupsMap.get(stateKey).items.push(a);
-        } else {
-            const catRaw = (a.category || '').trim();
-            const stateKey = `cat:${catRaw ? catRaw.toLowerCase() : '__none__'}`;
-            const catTitle = catRaw ? `🏷 ${catRaw}` : '📂 Без категории';
-            if (!groupsMap.has(stateKey)) {
-                groupsMap.set(stateKey, { stateKey, title: catTitle, order: catRaw ? 1 : 99, color: '#a5b4fc', items: [] });
-            }
-            groupsMap.get(stateKey).items.push(a);
-        }
-    });
-
-    const sortedGroups = Array.from(groupsMap.values()).sort((g1, g2) => {
-        if (g1.order !== g2.order) return g1.order - g2.order;
-        return g1.title.localeCompare(g2.title, 'ru');
-    });
-
-    container.innerHTML = sortedGroups.map(group => {
-        const isCollapsed = collapsedAnchorGroups.has(group.stateKey);
-        const safeStateKey = group.stateKey.replace(/'/g, "\\'");
-
-        const itemsHtml = isCollapsed ? '' : group.items.map(a => {
-            const isExpanded = expandedAnchorIds.has(a.id);
-            const previewLine = _getFirstRationaleLine(a.rationale)
-                .replace(/&/g, '&amp;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;');
-            const safeCategory = (a.category || '').replace(/"/g, '&quot;');
-
-            return `
-            <div style="background: #18191a; border: 1px solid ${a.is_active ? '#393a3b' : '#262728'}; border-radius: 6px; padding: 8px 12px; opacity: ${a.is_active ? '1' : '0.48'};">
-                <div style="display: flex; justify-content: space-between; align-items: center; gap: 10px;">
-                    <div style="min-width: 0; flex: 1;">
-                        <div style="display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap;">
-                            <strong style="color: #fff; font-size: 13px;">${a.name}</strong>
-                            ${a.original_name ? `<span style="color: #9ca3af; font-size: 12px;">(${a.original_name})</span>` : ''}
-                            ${a.location ? `<span style="color: #60a5fa; font-size: 11px;">· ${a.location}</span>` : ''}
-                        </div>
-                        <div style="color: #9ca3af; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 2px;" title="${previewLine}">
-                            ${previewLine}
-                        </div>
-                    </div>
-
-                    <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
-                        <input type="text" value="${safeCategory}" placeholder="Тип..."
-                            onchange="updateAnchorField(${a.id}, { category: this.value })"
-                            title="Категория (тип) объекта"
-                            class="edit-input-field" style="width: 110px; font-size: 11px; padding: 4px 6px; color: #c7d2fe;">
-                        <button id="anchor-toggle-btn-${a.id}" onclick="toggleAnchorRationale(${a.id})"
-                            style="background: #2c2d2e; color: #d4d4d4; font-size: 11px; padding: 4px 8px; border-radius: 4px; border: 1px solid #3f4042;">
-                            ${isExpanded ? '▴ Свернуть' : '▾ Текст'}
-                        </button>
-                        <label style="font-size: 11px; color: #9ca3af; cursor: pointer; display: flex; align-items: center; gap: 3px;" title="Участвует в калибровке">
-                            <input type="checkbox" ${a.is_active ? 'checked' : ''} onchange="toggleAnchorActive(${a.id}, this.checked)"> Вкл
-                        </label>
-                        <input type="number" step="0.1" min="1" max="10" value="${Number(a.target_score).toFixed(1)}"
-                            onchange="updateAnchorField(${a.id}, { target_score: parseFloat(this.value) })"
-                            class="edit-input-field" style="width: 56px; font-weight: bold; color: #fbbf24; text-align: center; padding: 4px;">
-                        <button class="btn-delete" onclick="deleteAnchorItem(${a.id})" title="Удалить эталон" style="padding: 4px 6px;">🗑</button>
-                    </div>
-                </div>
-
-                <div id="anchor-rationale-box-${a.id}" style="display: ${isExpanded ? 'block' : 'none'}; margin-top: 8px;">
-                    <textarea onchange="updateAnchorField(${a.id}, { rationale: this.value })"
-                        class="edit-input-field" style="width: 100%; height: 96px; box-sizing: border-box; font-size: 12px; line-height: 1.4;">${a.rationale}</textarea>
-                </div>
-            </div>`;
-        }).join('');
-
-        return `
-        <div style="background: #202122; border: 1px solid #323334; border-radius: 8px; padding: 10px;">
-            <div onclick="toggleAnchorGroup('${safeStateKey}')"
-                style="display: flex; justify-content: space-between; align-items: center; cursor: pointer; user-select: none; ${isCollapsed ? '' : 'margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid #323334;'}">
-                <span style="font-weight: 600; font-size: 13px; color: ${group.color};">
-                    <span style="display: inline-block; width: 14px; color: #9ca3af;">${isCollapsed ? '▸' : '▾'}</span>${group.title}
-                </span>
-                <span style="font-size: 11px; color: #9ca3af; background: #18191a; padding: 2px 8px; border-radius: 10px;">${group.items.length} шт.</span>
-            </div>
-            ${isCollapsed ? '' : `<div style="display: flex; flex-direction: column; gap: 6px;">${itemsHtml}</div>`}
-        </div>`;
-    }).join('');
-}
-
-async function toggleAnchorActive(id, isActive) {
-    await updateAnchorField(id, { is_active: isActive });
-    await renderAnchorsManagerList();
-}
-
-async function updateAnchorField(id, patch) {
-    await fetch(`/api/anchors/${id}/update`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(patch),
-    });
-    refreshAnchorsCount();
-    if ('target_score' in patch || 'category' in patch) {
-        await renderAnchorsManagerList();
-    }
-}
-
-async function deleteAnchorItem(id) {
-    expandedAnchorIds.delete(id);
-    await fetch(`/api/anchors/${id}`, { method: 'DELETE' });
-    refreshAnchorsCount();
-    await renderAnchorsManagerList();
 }

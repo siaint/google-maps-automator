@@ -2,8 +2,41 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Google Maps Automator & Trip Scraper</title>
-    <link rel="stylesheet" href="/static/css/style.css">
+    <link rel="stylesheet" href="/static/css/style.css?v=3">
+    <style>
+        @media (max-width: 1280px) {
+            .eval-panel {
+                width: clamp(460px, 44vw, 620px) !important;
+            }
+            .eval-panel-left {
+                width: 224px !important;
+            }
+        }
+        @media (max-width: 1100px) {
+            .eval-split {
+                flex-direction: column !important;
+            }
+            .eval-panel {
+                width: 100% !important;
+                max-width: 100% !important;
+                height: auto !important;
+                max-height: 82dvh !important;
+                position: static !important;
+            }
+        }
+        @media (max-width: 820px) {
+            .eval-panel-body {
+                flex-direction: column !important;
+                overflow-y: auto !important;
+            }
+            .eval-panel-left {
+                width: 100% !important;
+                overflow: visible !important;
+            }
+        }
+    </style>
 </head>
 <body>
 <div class="container">
@@ -17,6 +50,7 @@
         <button id="tabBtnEvaluate" class="tab-btn" onclick="switchTab('evaluateTab', this)">⚡ 2. Оценка ИИ</button>
         <button id="tabBtnImport" class="tab-btn" onclick="switchTab('importTab', this)">📌 3. Импорт в карты</button>
         <button id="tabBtnArchive" class="tab-btn" onclick="switchTab('archiveTab', this)">🗄 4. Архив оценок</button>
+        <button id="tabBtnSettings" class="tab-btn" onclick="switchTab('settingsTab', this)">⚙️ 5. Настройки</button>
     </div>
 
     <!-- ВКЛАДКА 1: Сбор с Trip.com -->
@@ -78,7 +112,6 @@
                 <button id="btnBlitzRate" class="btn-ai" onclick="runBlitzRate()" style="background: #f59e0b; color: #000; font-weight: bold;">⚡ Блиц-оценка (экран)</button>
                 <button id="btnRateAll" class="btn-ai" onclick="rateAllItems()">⚡ Оценить всё через ИИ (экспресс)</button>
                 <button id="btnRepairTrip" style="background: #0ea5e9; color: #fff;" onclick="repairMissingTripItems()">🔧 Дозагрузить пустые (Trip)</button>
-                <button style="background: #6366f1; color: #fff;" onclick="openAnchorsManagerModal()">📊 Эталоны (<span id="anchorsCountBadge">0/0</span>)</button>
                 <button style="background: #3a3b3c;" onclick="loadEvaluatedData()">↻ Обновить список</button>
                 <button class="btn-clear" onclick="openClearModal('evaluated')">🗑 Очистить экран</button>
             </div>
@@ -94,15 +127,15 @@
             </div>
         </div>
 
-        <div style="display: flex; gap: 20px; align-items: flex-start;">
+        <div class="eval-split" style="display: flex; gap: 16px; align-items: flex-start;">
             <!-- Левая колонка: Таблица -->
-            <div style="flex: 1; overflow-x: auto;">
-                <table>
+            <div class="eval-table-wrap" style="flex: 1; min-width: 0; overflow-x: auto;">
+                <table class="eval-table">
                     <thead>
                         <tr>
-                            <th style="width: 50px; text-align: center;">#</th>
-                            <th>Название достопримечательности</th>
-                            <th style="width: 110px; text-align: center;">Рейтинг</th>
+                            <th class="col-idx">#</th>
+                            <th class="col-name">Название достопримечательности</th>
+                            <th class="col-rating">Рейтинг</th>
                             <th class="col-delete">Удалить</th>
                         </tr>
                     </thead>
@@ -111,41 +144,85 @@
             </div>
 
             <!-- Правая панель: Двухколоночный детальный просмотр -->
-            <div id="previewPanel" style="width: clamp(640px, 44vw, 780px); height: calc(100vh - 24px); background: #242526; border-radius: 8px; padding: 16px; border: 1px solid #393a3b; position: sticky; top: 12px; display: none; flex-direction: column; box-sizing: border-box; overflow: hidden;">
-                <div style="display: flex; align-items: center; gap: 10px; margin: 0 0 12px 0; flex-shrink: 0;">
+            <div id="previewPanel" class="eval-panel" style="width: clamp(640px, 46vw, 780px); height: calc(100dvh - 24px); background: #242526; border-radius: 8px; padding: 14px; border: 1px solid #393a3b; position: sticky; top: 12px; display: none; flex-direction: column; box-sizing: border-box; overflow: hidden;">
+                <div style="display: flex; align-items: center; gap: 10px; margin: 0 0 10px 0; flex-shrink: 0;">
                     <button id="btnPanelBack" onclick="goBackPanelItem()" style="display: none; background: #3b82f6; color: #fff; font-size: 12px; font-weight: 600; padding: 5px 10px; border-radius: 5px; white-space: nowrap; flex-shrink: 0;" title="Вернуться к предыдущему объекту">← Назад</button>
                     <h3 id="panelTitle" style="margin: 0; color: #fff; font-size: 16px; line-height: 1.25; word-break: break-word; min-width: 0; flex: 1;">Выберите объект</h3>
                 </div>
 
-                <div style="display: flex; gap: 16px; flex: 1; min-height: 0; overflow: hidden;">
+                <div class="eval-panel-body" style="display: flex; gap: 14px; flex: 1; min-height: 0; overflow: hidden;">
                     <!-- ЛЕВАЯ КОЛОНКА КАРТОЧКИ: медиа, метаданные, соседи, управление -->
-                    <div style="width: 275px; flex-shrink: 0; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; padding-right: 2px;">
-                        <div id="panelImageContainer" style="width: 100%; height: 155px; flex-shrink: 0; text-align: center; background: #18191a; border-radius: 6px; padding: 4px; display: flex; align-items: center; justify-content: center; overflow: hidden; box-sizing: border-box;"></div>
+                    <div class="eval-panel-left" style="width: 268px; flex-shrink: 0; display: flex; flex-direction: column; gap: 8px; overflow: hidden; padding-right: 2px;">
+                        <div style="display: flex; flex-direction: column; gap: 4px; flex-shrink: 0;">
+                            <div id="panelImageContainer" class="eval-photo-box" style="position: relative; width: 100%; height: 150px; text-align: center; background: #18191a; border-radius: 6px; padding: 3px; display: flex; align-items: center; justify-content: center; overflow: hidden; box-sizing: border-box;"></div>
+                            <div style="display: flex; justify-content: space-between; align-items: center; gap: 6px; font-size: 11px;">
+                                <span id="panelPhotoCounter" style="color: #9ca3af;"></span>
+                                <div style="display: flex; align-items: center; gap: 6px; margin-left: auto;">
+                                    <button id="btnSetCoverPhoto" class="btn-icon-edit" style="display: none; font-size: 11px; padding: 2px 6px;" onclick="setCurrentPhotoAsCover()" title="Сделать это фото обложкой">⭐ Обложка</button>
+                                    <button id="btnFetchMorePhotos" class="btn-icon-edit" style="font-size: 11px; padding: 2px 6px;" onclick="fetchMorePanelPhotos('full')" title="Загрузить галерею с Trip.com и Wikimedia">🖼 Ещё фото</button>
+                                </div>
+                            </div>
+                        </div>
 
-                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px;">
-                            <div id="panelRating" style="font-size: 14px;"></div>
+                        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-shrink: 0;">
+                            <div id="panelRating" style="font-size: 13.5px;"></div>
                             <div id="panelLinks" style="font-size: 12px; white-space: nowrap;"></div>
                         </div>
 
-                        <div id="panelNearbyContainer" style="background: #18191a; border: 1px solid #323334; border-radius: 6px; padding: 8px 10px; display: none;">
-                            <div style="font-size: 11px; color: #9ca3af; font-weight: 600; margin-bottom: 5px;">📍 Рядом в базе (до 100 км):</div>
-                            <div id="panelNearbyList" style="display: flex; flex-direction: column; gap: 4px; font-size: 12px;"></div>
+                        <div id="panelNearbyContainer" style="background: #18191a; border: 1px solid #323334; border-radius: 6px; padding: 7px 9px; display: none; flex-shrink: 0;">
+                            <div style="font-size: 11.5px; color: #9ca3af; font-weight: 600; margin-bottom: 4px;">📍 Рядом в базе (до 100 км):</div>
+                            <div id="panelNearbyList" style="display: flex; flex-direction: column; gap: 3px; font-size: 11.5px;"></div>
                         </div>
 
-                        <div>
-                            <label for="guideModelSelect" style="display: block; font-size: 11px; color: #9ca3af; margin-bottom: 4px;">Модель гайда:</label>
-                            <select id="guideModelSelect" onchange="saveSelectedGuideModel()" class="edit-input-field" style="width: 100%; font-size: 12px; padding: 5px 8px; cursor: pointer;">
-                                <option value="gemini-3.8-flash">Gemini 3.8 Flash (быстрая, кэш)</option>
-                            </select>
+                        <div class="eval-pipeline-box" style="background: #18191a; border: 1px solid #323334; border-radius: 6px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; flex-shrink: 0;">
+                            <div style="font-size: 11.5px; color: #9ca3af; font-weight: 600;">🤖 Пайплайн полного гайда:</div>
+                            <div>
+                                <label for="searchModelSelect" style="display: block; font-size: 11px; color: #9ca3af; margin-bottom: 2px;">1. Веб-поиск:</label>
+                                <select id="searchModelSelect" onchange="saveSelectedGuideModel()" class="edit-input-field" style="width: 100%; font-size: 12px; padding: 4px 7px; cursor: pointer;">
+                                    <option value="deepseek-search">DeepSeek Web Search</option>
+                                    <option value="none">Без поиска</option>
+                                </select>
+                            </div>
+                            <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
+                                <label style="display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: #cbd5e1; white-space: nowrap; cursor: pointer; user-select: none;">
+                                    <input type="checkbox" id="visualObsEnabled" onchange="onVisualObsChange()" style="cursor: pointer; margin: 0;">
+                                    <span>Фото-дескриптор</span>
+                                </label>
+                                <select id="visualObsModelSelect" onchange="onVisualObsChange()" class="edit-input-field" style="flex: 1; min-width: 110px; font-size: 11.5px; padding: 3px 6px; cursor: pointer; display: none;"></select>
+                            </div>
+                            <div style="display: flex; gap: 6px; align-items: flex-end;">
+                                <div style="flex: 1; min-width: 0;">
+                                    <label for="scoreModelSelect" style="display: block; font-size: 11px; color: #9ca3af; margin-bottom: 2px;">2. Оценка (медиана):</label>
+                                    <select id="scoreModelSelect" onchange="saveSelectedGuideModel()" class="edit-input-field" style="width: 100%; font-size: 12px; padding: 4px 7px; cursor: pointer;">
+                                        <option value="gemini-3.8-flash">Gemini 3.8 Flash (быстрая, кэш)</option>
+                                    </select>
+                                </div>
+                                <div style="width: 80px; flex-shrink: 0;">
+                                    <label for="medianRunsSelect" style="display: block; font-size: 11px; color: #9ca3af; margin-bottom: 2px;" title="Число прогонов медианы для этого запуска">Прогонов:</label>
+                                    <select id="medianRunsSelect" onchange="saveSelectedGuideModel()" class="edit-input-field" style="width: 100%; font-size: 12px; padding: 4px 6px; cursor: pointer;">
+                                        <option value="auto">Авто</option>
+                                        <option value="1">1</option>
+                                        <option value="2">2</option>
+                                        <option value="3">3</option>
+                                        <option value="5">5</option>
+                                    </select>
+                                </div>
+                            </div>
+                            <div>
+                                <label for="guideModelSelect" style="display: block; font-size: 11px; color: #9ca3af; margin-bottom: 2px;">3. Генерация гида:</label>
+                                <select id="guideModelSelect" onchange="saveSelectedGuideModel()" class="edit-input-field" style="width: 100%; font-size: 12px; padding: 4px 7px; cursor: pointer;">
+                                    <option value="deepseek-v4-pro">DeepSeek V4 Pro</option>
+                                </select>
+                            </div>
                         </div>
 
-                        <div style="display: flex; flex-direction: column; gap: 6px;">
-                            <button class="btn-single btn-ai" style="width: 100%; padding: 8px 10px; font-size: 12px;" onclick="rateSelectedPanelItem(false)" title="Быстрый вердикт за минимум токенов">⚡ Экспресс-аудит (дешево)</button>
-                            <button class="btn-single" style="width: 100%; background: #3b82f6; padding: 8px 10px; font-size: 12px;" onclick="rateSelectedPanelItem(true)" title="Сгенерировать чистовой гайд для карт">📖 Полное описание</button>
+                        <div style="display: flex; flex-direction: column; gap: 6px; flex-shrink: 0;">
+                            <button class="btn-single btn-ai" style="width: 100%; padding: 7px 10px !important; font-size: 12px !important;" onclick="rateSelectedPanelItem(false)" title="Быстрый вердикт за минимум токенов">⚡ Экспресс-аудит (дешево)</button>
+                            <button class="btn-single" style="width: 100%; background: #3b82f6; padding: 7px 10px !important; font-size: 12px !important;" onclick="rateSelectedPanelItem(true)" title="Сгенерировать чистовой гайд для карт">📖 Полное описание</button>
                         </div>
 
-                        <div style="margin-top: auto; border-top: 1px solid #393a3b; padding-top: 10px;">
-                            <div class="target-box" style="padding: 7px 10px;">
+                        <div class="eval-bottom-box" style="border-top: 1px solid #393a3b; padding-top: 8px; flex-shrink: 0;">
+                            <div class="target-box" style="padding: 6px 9px; margin-bottom: 7px;">
                                 <div id="targetDisplayRow" style="display: flex; justify-content: space-between; align-items: center; width: 100%; font-size: 12px; gap: 6px;">
                                     <span style="color: #9ca3af;">Список:</span>
                                     <div style="display: flex; align-items: center; gap: 4px; min-width: 0;">
@@ -162,19 +239,19 @@
                                 </div>
                             </div>
 
-                            <div style="display: flex; gap: 6px; margin-top: 8px;">
-                                <button class="btn-single" style="background: #4b5563; color: #fff; flex: 1; padding: 8px; font-size: 12px;" onclick="rejectSelectedPanelItem()" title="Пометить как неинтересное">❌ Не интересно</button>
-                                <button class="btn-single" style="background: #22c55e; color: #052e16; flex: 1.4; font-weight: bold; padding: 8px; font-size: 12px;" onclick="transferCurrentPanelItem()">💾 В Карты</button>
+                            <div style="display: flex; gap: 6px;">
+                                <button class="btn-single" style="background: #4b5563; color: #fff; flex: 1; padding: 7px 8px !important; font-size: 12px !important;" onclick="rejectSelectedPanelItem()" title="Пометить как неинтересное">❌ Не интересно</button>
+                                <button class="btn-single" style="background: #22c55e; color: #052e16; flex: 1.4; font-weight: bold; padding: 7px 8px !important; font-size: 12px !important;" onclick="transferCurrentPanelItem()">💾 В Карты</button>
                             </div>
                         </div>
                     </div>
 
                     <!-- ПРАВАЯ КОЛОНКА КАРТОЧКИ: текст гайда во всю высоту -->
                     <div style="flex: 1; min-width: 0; display: flex; flex-direction: column; overflow: hidden;">
-                        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; flex-shrink: 0;">
-                            <span style="font-size: 12px; color: #b0b3b8; font-weight: 600;">Текст гайда:</span>
+                        <div class="eval-guide-header" style="display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 6px; flex-shrink: 0;">
+                            <span style="font-size: 12px; color: #b0b3b8; font-weight: 600; white-space: nowrap;">Текст гайда:</span>
                             <div style="display: flex; align-items: center; gap: 8px;">
-                                <button id="btnAddAnchor" class="btn-icon-edit" style="color: #a5b4fc; font-size: 12px;" onclick="openAddAnchorModal()" title="Добавить объект в эталоны калибровки">⚖️ В эталоны</button>
+                                <button id="btnViewScoreLog" class="btn-icon-edit" style="display: none; font-size: 12px;" onclick="openScoreLogModal()" title="Посмотреть лог прогонов и расчёт медианы">📊 Лог</button>
                                 <button id="btnCopyComment" class="btn-icon-edit" style="font-size: 12px;" onclick="copyCommentText()" title="Скопировать текст в буфер">📋 Копировать</button>
                                 <button id="btnEditComment" class="btn-icon-edit" style="font-size: 12px;" onclick="toggleEditComment(true)" title="Редактировать описание">✏️ Изменить</button>
                             </div>
@@ -229,6 +306,7 @@
             <div id="importPreviewPanel" style="width: 500px; background: #242526; border-radius: 8px; padding: 20px; border: 1px solid #393a3b; position: sticky; top: 20px; display: none; box-sizing: border-box;">
                 <h3 id="importPanelTitle" style="margin-top: 0; color: #fff; font-size: 16px; word-break: break-word;">Выберите объект</h3>
                 <div id="importPanelAddress" style="font-size: 12px; color: #9ca3af; margin-bottom: 8px; display: none;"></div>
+                <div id="importPanelError" style="display: none; margin-bottom: 10px; padding: 10px 12px; border-radius: 6px; background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.35); color: #fca5a5; font-size: 12.5px; line-height: 1.4; white-space: pre-wrap; word-break: break-word;"></div>
                 
                 <div class="target-box" style="margin-bottom: 10px; background: #1e1e1e; border-color: #3b82f6;">
                     <div style="font-size: 11px; color: #93c5fd; margin-bottom: 4px; font-weight: 600;">Поисковый запрос для Google Maps:</div>
@@ -238,7 +316,10 @@
                     </div>
                 </div>
 
-                <div id="importPanelImageContainer" style="margin-bottom: 12px; text-align: center; background: #18191a; border-radius: 6px; padding: 4px; height: 188px; display: flex; align-items: center; justify-content: center; overflow: hidden;"></div>
+                <div style="margin-bottom: 12px;">
+                    <div id="importPanelImageContainer" style="position: relative; text-align: center; background: #18191a; border-radius: 6px; padding: 4px; height: 188px; display: flex; align-items: center; justify-content: center; overflow: hidden;"></div>
+                    <div id="importPhotoCounter" style="margin-top: 4px; font-size: 11px; color: #9ca3af;"></div>
+                </div>
                 <div id="importPanelLinks" style="margin-bottom: 12px; font-size: 13px;"></div>
                 
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
@@ -319,7 +400,13 @@
             <!-- Правая панель: Предпросмотр архивной карточки -->
             <div id="archivePreviewPanel" style="width: 500px; background: #242526; border-radius: 8px; padding: 20px; border: 1px solid #393a3b; position: sticky; top: 20px; display: none; box-sizing: border-box;">
                 <h3 id="archivePanelTitle" style="margin-top: 0; color: #fff; font-size: 16px; word-break: break-word;">Выберите объект</h3>
-                <div id="archivePanelImageContainer" style="margin-bottom: 12px; text-align: center; background: #18191a; border-radius: 6px; padding: 4px; height: 188px; display: flex; align-items: center; justify-content: center; overflow: hidden;"></div>
+                <div style="margin-bottom: 12px;">
+                    <div id="archivePanelImageContainer" style="position: relative; text-align: center; background: #18191a; border-radius: 6px; padding: 4px; height: 188px; display: flex; align-items: center; justify-content: center; overflow: hidden;"></div>
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 4px; font-size: 11px;">
+                        <span id="archivePhotoCounter" style="color: #9ca3af;"></span>
+                        <button id="btnFetchMoreArchivePhotos" class="btn-icon-edit" style="font-size: 11px; padding: 2px 6px;" onclick="fetchMoreArchivePhotos()" title="Загрузить галерею с Trip.com и Wikimedia">🖼 Ещё фото</button>
+                    </div>
+                </div>
                 <div id="archivePanelLinks" style="margin-bottom: 10px; font-size: 13px;"></div>
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
                     <div id="archivePanelRating" style="font-size: 14px;"></div>
@@ -329,7 +416,7 @@
                 <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
                     <span style="font-size: 13px; color: #b0b3b8; font-weight: 600;">Текст гайда / аудита:</span>
                     <div style="display: flex; align-items: center; gap: 10px;">
-                        <button class="btn-icon-edit" style="color: #a5b4fc;" onclick="openAddAnchorFromArchive()" title="Добавить архивный объект в эталоны калибровки">⚖️ В эталоны</button>
+                        <button id="btnViewArchiveScoreLog" class="btn-icon-edit" style="display: none; font-size: 12px;" onclick="openArchiveScoreLogModal()" title="Посмотреть лог прогонов и расчёт медианы">📊 Лог</button>
                         <button id="btnCopyArchiveComment" class="btn-icon-edit" onclick="copyArchiveCommentText()" title="Скопировать текст в буфер">📋 Копировать</button>
                     </div>
                 </div>
@@ -342,6 +429,537 @@
                     <button class="btn-single" style="background: #3b82f6; color: #fff; flex: 1; padding: 10px; font-weight: 600;" onclick="restoreSelectedArchiveItem()">↩️ Вернуть на 2-ю вкладку</button>
                 </div>
             </div>
+        </div>
+    </div>
+
+    <!-- ВКЛАДКА 5: Настройки -->
+    <div id="settingsTab" class="tab-content">
+        <style>
+            #settingsTab details.settings-group {
+                background: #18191a;
+                border: 1px solid #393a3b;
+                border-left: 4px solid var(--accent, #3b82f6);
+                border-radius: 8px;
+                margin-bottom: 14px;
+                overflow: hidden;
+            }
+            #settingsTab details.settings-group > summary {
+                list-style: none;
+                cursor: pointer;
+                padding: 13px 16px;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 12px;
+                color: #fff;
+                font-weight: 600;
+                font-size: 14px;
+                background: #202124;
+                user-select: none;
+            }
+            #settingsTab details.settings-group > summary::-webkit-details-marker {
+                display: none;
+            }
+            #settingsTab details.settings-group > summary:hover {
+                background: #26282c;
+            }
+            #settingsTab details.settings-group > summary .settings-chevron {
+                color: #9ca3af;
+                font-size: 12px;
+                transition: transform 0.15s ease;
+            }
+            #settingsTab details.settings-group[open] > summary .settings-chevron {
+                transform: rotate(90deg);
+            }
+            #settingsTab details.settings-group[open] > summary {
+                border-bottom: 1px solid #393a3b;
+            }
+            #settingsTab .settings-group-body {
+                padding: 16px;
+                display: flex;
+                flex-direction: column;
+                gap: 12px;
+            }
+            #settingsTab .settings-grid {
+                display: grid;
+                grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+                gap: 12px;
+            }
+            #settingsTab .settings-hint {
+                color: #9ca3af;
+                font-size: 11px;
+                font-weight: normal;
+            }
+            #settingsTab .settings-check {
+                display: inline-flex;
+                align-items: center;
+                gap: 7px;
+                color: #e4e6eb;
+                font-size: 13px;
+                cursor: pointer;
+                user-select: none;
+            }
+            #settingsTab button:active {
+                transform: translateY(1px) scale(0.98);
+                filter: brightness(0.84);
+            }
+            #settingsTab button:disabled,
+            #settingsTab button.is-saving {
+                opacity: 0.65;
+                cursor: wait;
+            }
+        </style>
+
+        <div class="scraper-card" style="max-width: 980px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px;">
+                <h3 style="margin: 0; color: #fff;">Настройки приложения</h3>
+                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+                    <button type="button" style="background: #2d2e30; padding: 9px 13px; font-size: 13px;" onclick="toggleAllSettingsSections(true)">▾ Развернуть все</button>
+                    <button type="button" style="background: #2d2e30; padding: 9px 13px; font-size: 13px;" onclick="toggleAllSettingsSections(false)">▸ Свернуть все</button>
+                    <button type="button" style="background: #3a3b3c; padding: 9px 14px;" onclick="loadSettingsData()">↻ Обновить</button>
+                    <button type="button" id="btnSaveSettings" style="background: #22c55e; color: #052e16; font-weight: bold; padding: 9px 18px;" onclick="saveSettingsData()">💾 Сохранить настройки</button>
+                </div>
+            </div>
+
+            <div id="settingsStatus" class="status-message" style="margin-bottom: 14px;"></div>
+
+            <!-- 1. Прокси -->
+            <details class="settings-group" style="--accent: #3b82f6;">
+                <summary>
+                    <span><span class="settings-chevron">▸</span> &nbsp;🌐 Прокси</span>
+                    <span class="settings-hint">включение, сервер и область применения</span>
+                </summary>
+                <div class="settings-group-body">
+                    <label class="settings-check">
+                        <input type="checkbox" id="cfgProxyEnabled">
+                        <span>Включить использование прокси</span>
+                    </label>
+
+                    <div class="settings-grid">
+                        <div class="form-group">
+                            <label for="cfgProxyServer">Сервер прокси:</label>
+                            <input type="text" id="cfgProxyServer" placeholder="http://127.0.0.1:10808 или socks5://host:port">
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgProxyUsername">Логин (если нужен):</label>
+                            <input type="text" id="cfgProxyUsername" autocomplete="off">
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgProxyPassword">Пароль: <span id="cfgProxyPwState" style="font-size: 12px;"></span></label>
+                            <input type="password" id="cfgProxyPassword" placeholder="Пусто = не менять" autocomplete="new-password">
+                        </div>
+                    </div>
+
+                    <label class="settings-check" style="color: #9ca3af; font-size: 12px;">
+                        <input type="checkbox" id="cfgProxyClearPassword">
+                        <span>Очистить сохранённый пароль прокси при сохранении</span>
+                    </label>
+
+                    <div style="display: flex; flex-wrap: wrap; gap: 20px; padding-top: 10px; border-top: 1px solid #2d2e30;">
+                        <label class="settings-check">
+                            <input type="checkbox" id="cfgProxyApplyScrapers">
+                            <span>Браузерные скрейперы (Trip.com и др.)</span>
+                        </label>
+                        <label class="settings-check">
+                            <input type="checkbox" id="cfgProxyApplyMaps">
+                            <span>Браузер Google Maps (импорт)</span>
+                        </label>
+                        <label class="settings-check">
+                            <input type="checkbox" id="cfgProxyApplyHttp">
+                            <span>API нейросетей и поиска (Gemini, OpenAI, DeepSeek)</span>
+                        </label>
+                    </div>
+                </div>
+            </details>
+
+            <!-- 2. Скрейпер и фото -->
+            <details class="settings-group" style="--accent: #10b981;">
+                <summary>
+                    <span><span class="settings-chevron">▸</span> &nbsp;🌍 Скрейпер и галереи</span>
+                    <span class="settings-hint">лимит объектов, скролл, фото</span>
+                </summary>
+                <div class="settings-group-body">
+                    <div class="settings-grid">
+                        <div class="form-group">
+                            <label for="cfgTripDefaultLimit">Лимит объектов по умолчанию:</label>
+                            <input type="number" id="cfgTripDefaultLimit" min="1" step="1">
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgTripMaxStuck">Пустых шагов до остановки (max_stuck):</label>
+                            <input type="number" id="cfgTripMaxStuck" min="2" step="1">
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgTripPhotoLimit">Лимит фото на объект:</label>
+                            <input type="number" id="cfgTripPhotoLimit" min="1" step="1">
+                        </div>
+                    </div>
+                </div>
+            </details>
+
+            <!-- 3. Гео-фильтры и Google Maps -->
+            <details class="settings-group" style="--accent: #f59e0b;">
+                <summary>
+                    <span><span class="settings-chevron">▸</span> &nbsp;📍 Гео-фильтры и Google Maps</span>
+                    <span class="settings-hint">дистанции, дедупликация, «Рядом», Nominatim</span>
+                </summary>
+                <div class="settings-group-body">
+                    <div class="settings-grid">
+                        <div class="form-group">
+                            <label for="cfgGeoMaxDistanceKm">Макс. отклонение в Maps (км):</label>
+                            <input type="number" id="cfgGeoMaxDistanceKm" min="0.1" step="0.5">
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgDedupDistance">Дистанция дедупликации (м):</label>
+                            <input type="number" id="cfgDedupDistance" min="0" step="1">
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgNearbyRadius">Радиус «рядом» (км):</label>
+                            <input type="number" id="cfgNearbyRadius" min="0.1" step="0.5">
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgNearbyMinRating">Мин. рейтинг «рядом»:</label>
+                            <input type="number" id="cfgNearbyMinRating" min="0" max="10" step="0.1">
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgWorldMustSeeMinRating">Мин. рейтинг «World Must See»:</label>
+                            <input type="number" id="cfgWorldMustSeeMinRating" min="0" max="10" step="0.1">
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgNominatimRateLimit">Пауза Nominatim (сек):</label>
+                            <input type="number" id="cfgNominatimRateLimit" min="0" step="0.1">
+                        </div>
+                    </div>
+                </div>
+            </details>
+
+            <!-- 4. Модели и кэширование -->
+            <details class="settings-group" style="--accent: #8b5cf6;">
+                <summary>
+                    <span><span class="settings-chevron">▸</span> &nbsp;🤖 Модели и кэширование</span>
+                    <span class="settings-hint">модели по умолчанию, фото-дескриптор, TTL кэша, таймаут LLM</span>
+                </summary>
+                <div class="settings-group-body">
+                    <div class="settings-grid">
+                        <div class="form-group">
+                            <label for="cfgDefaultGuideModel">Модель гайда по умолчанию:</label>
+                            <select id="cfgDefaultGuideModel" class="edit-input-field" style="width: 100%; padding: 8px 10px;"></select>
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgUtilityModel">Служебная модель (блиц/аудит/сжатие):</label>
+                            <select id="cfgUtilityModel" class="edit-input-field" style="width: 100%; padding: 8px 10px;"></select>
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgVisualObsModel">Модель фото-дескриптора по умолчанию:</label>
+                            <select id="cfgVisualObsModel" class="edit-input-field" style="width: 100%; padding: 8px 10px;"></select>
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgVisualObsPhotoCount">Макс. фото для дескриптора (1–6):</label>
+                            <input type="number" id="cfgVisualObsPhotoCount" min="1" max="6" step="1">
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgVisualObsMaxSide">Макс. сторона фото (px):</label>
+                            <input type="number" id="cfgVisualObsMaxSide" min="256" max="2048" step="64">
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgVisualObsJpegQuality">Качество JPEG (35–92):</label>
+                            <input type="number" id="cfgVisualObsJpegQuality" min="35" max="92" step="1">
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgGeminiCacheTtl">TTL кэша Gemini (сек):</label>
+                            <input type="number" id="cfgGeminiCacheTtl" min="60" step="60">
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgLlmTimeout">Таймаут запроса к LLM (сек):</label>
+                            <input type="number" id="cfgLlmTimeout" min="5" step="1">
+                        </div>
+                    </div>
+                    <div style="display: flex; flex-wrap: wrap; gap: 20px; padding-top: 8px; border-top: 1px solid #2d2e30;">
+                        <label class="settings-check">
+                            <input type="checkbox" id="cfgVisualObsDumpToFile">
+                            <span>Сохранять дамп фото-дескриптора в logs/visual_obs_dump.log</span>
+                        </label>
+                    </div>
+                </div>
+            </details>
+
+            <!-- 5. Оценка (Медиана) и генерация гайда -->
+            <details class="settings-group" style="--accent: #ec4899;">
+                <summary>
+                    <span><span class="settings-chevron">▸</span> &nbsp;📊 Оценка (Медиана) и генерация гайда</span>
+                    <span class="settings-hint">число прогонов, пауза, лимит символов</span>
+                </summary>
+                <div class="settings-group-body">
+                    <div class="settings-grid">
+                        <div class="form-group">
+                            <label for="cfgMedianScoreRuns">Прогонов для медианы (макс. 9):</label>
+                            <input type="number" id="cfgMedianScoreRuns" min="1" max="9" step="1">
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgScoreRunPause">Пауза после 1-го прогона (сек):</label>
+                            <input type="number" id="cfgScoreRunPause" min="0" step="0.1">
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgScoreMaxWorkers">Макс. потоков оценки объекта:</label>
+                            <input type="number" id="cfgScoreMaxWorkers" min="1" max="8" step="1">
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgGuideMaxChars">Макс. длина гайда (символов):</label>
+                            <input type="number" id="cfgGuideMaxChars" min="500" max="4000" step="10">
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgCompressMaxTokens">Токены при авто-сжатии:</label>
+                            <input type="number" id="cfgCompressMaxTokens" min="100" step="50">
+                        </div>
+                    </div>
+                </div>
+            </details>
+
+            <!-- 6. Лимиты токенов и Thinking -->
+            <details class="settings-group" style="--accent: #06b6d4;">
+                <summary>
+                    <span><span class="settings-chevron">▸</span> &nbsp;🧠 Лимиты токенов и Thinking</span>
+                    <span class="settings-hint">лимиты ответов и бюджет размышлений</span>
+                </summary>
+                <div class="settings-group-body">
+                    <div class="settings-grid">
+                        <div class="form-group">
+                            <label for="cfgGuideMaxTokensHigh">Токены (модели с thinking):</label>
+                            <input type="number" id="cfgGuideMaxTokensHigh" min="512" step="256">
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgGuideMaxTokensStd">Токены (стандартные модели):</label>
+                            <input type="number" id="cfgGuideMaxTokensStd" min="512" step="256">
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgGeminiThinkingBudget">Thinking budget (Gemini 3.x):</label>
+                            <input type="number" id="cfgGeminiThinkingBudget" min="0" step="64">
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgGemini4ThinkingLevel">Thinking level (Gemini 4):</label>
+                            <select id="cfgGemini4ThinkingLevel" class="edit-input-field" style="width: 100%; padding: 8px 10px;">
+                                <option value="LOW">LOW</option>
+                                <option value="MEDIUM">MEDIUM</option>
+                                <option value="HIGH">HIGH</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgDeepseekThinkingEffort">Thinking effort (DeepSeek, база):</label>
+                            <select id="cfgDeepseekThinkingEffort" class="edit-input-field" style="width: 100%; padding: 8px 10px;">
+                                <option value="auto">auto (из JSON)</option>
+                                <option value="none">none</option>
+                                <option value="low">low</option>
+                                <option value="medium">medium</option>
+                                <option value="high">high</option>
+                                <option value="max">max</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgDeepseekScoreThinkingEffort">Thinking effort (DeepSeek, скоринг):</label>
+                            <select id="cfgDeepseekScoreThinkingEffort" class="edit-input-field" style="width: 100%; padding: 8px 10px;">
+                                <option value="auto">auto (база / JSON)</option>
+                                <option value="none">none</option>
+                                <option value="low">low</option>
+                                <option value="medium">medium</option>
+                                <option value="high">high</option>
+                                <option value="max">max</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgDeepseekGuideThinkingEffort">Thinking effort (DeepSeek, гайд):</label>
+                            <select id="cfgDeepseekGuideThinkingEffort" class="edit-input-field" style="width: 100%; padding: 8px 10px;">
+                                <option value="auto">auto (база / JSON)</option>
+                                <option value="none">none</option>
+                                <option value="low">low</option>
+                                <option value="medium">medium</option>
+                                <option value="high">high</option>
+                                <option value="max">max</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgOpenaiThinkingEffort">Thinking effort (OpenAI, база):</label>
+                            <select id="cfgOpenaiThinkingEffort" class="edit-input-field" style="width: 100%; padding: 8px 10px;">
+                                <option value="auto">auto (из JSON)</option>
+                                <option value="none">none</option>
+                                <option value="low">low</option>
+                                <option value="medium">medium</option>
+                                <option value="high">high</option>
+                                <option value="max">max</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgOpenaiScoreThinkingEffort">Thinking effort (OpenAI, скоринг):</label>
+                            <select id="cfgOpenaiScoreThinkingEffort" class="edit-input-field" style="width: 100%; padding: 8px 10px;">
+                                <option value="auto">auto (база / JSON)</option>
+                                <option value="none">none</option>
+                                <option value="low">low</option>
+                                <option value="medium">medium</option>
+                                <option value="high">high</option>
+                                <option value="max">max</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgOpenaiGuideThinkingEffort">Thinking effort (OpenAI, гайд):</label>
+                            <select id="cfgOpenaiGuideThinkingEffort" class="edit-input-field" style="width: 100%; padding: 8px 10px;">
+                                <option value="auto">auto (база / JSON)</option>
+                                <option value="none">none</option>
+                                <option value="low">low</option>
+                                <option value="medium">medium</option>
+                                <option value="high">high</option>
+                                <option value="max">max</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgBlitzMaxTokens">Токены блиц-оценки (пачка):</label>
+                            <input type="number" id="cfgBlitzMaxTokens" min="100" step="50">
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgAuditMaxTokens">Токены экспресс-аудита:</label>
+                            <input type="number" id="cfgAuditMaxTokens" min="50" step="10">
+                        </div>
+                    </div>
+                </div>
+            </details>
+
+            <!-- 7. Веб-поиск (DeepSeek Search) -->
+            <details class="settings-group" style="--accent: #f97316;">
+                <summary>
+                    <span><span class="settings-chevron">▸</span> &nbsp;🔍 Веб-поиск (DeepSeek Search)</span>
+                    <span class="settings-hint">фильтры, объём текста, дедупликация</span>
+                </summary>
+                <div class="settings-group-body">
+                    <div class="settings-grid">
+                        <div class="form-group">
+                            <label for="cfgSearchApiCount">Запрашивать результатов (1–50):</label>
+                            <input type="number" id="cfgSearchApiCount" min="1" max="50" step="1">
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgSearchRerankMin">Мин. порог rerank_score:</label>
+                            <input type="number" id="cfgSearchRerankMin" min="0" step="0.1">
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgSearchMaxResults">Макс. лучших источников:</label>
+                            <input type="number" id="cfgSearchMaxResults" min="1" max="20" step="1">
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgSearchFallbackResults">Fallback-источников:</label>
+                            <input type="number" id="cfgSearchFallbackResults" min="1" max="20" step="1">
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgSearchMaxTotalChars">Общий лимит символов:</label>
+                            <input type="number" id="cfgSearchMaxTotalChars" min="500" step="500">
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgSearchMaxPerItemChars">Лимит символов на источник:</label>
+                            <input type="number" id="cfgSearchMaxPerItemChars" min="200" step="100">
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgSearchDedupThreshold">Порог дублей (Жаккар 0–1):</label>
+                            <input type="number" id="cfgSearchDedupThreshold" min="0" max="1" step="0.05">
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgSearchTimeout">Таймаут поиска (сек):</label>
+                            <input type="number" id="cfgSearchTimeout" min="3" step="1">
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgSearchOverflowMargin">Допуск переполнения (симв.):</label>
+                            <input type="number" id="cfgSearchOverflowMargin" min="0" step="20">
+                        </div>
+                    </div>
+                    <div style="display: flex; flex-wrap: wrap; gap: 20px; padding-top: 8px; border-top: 1px solid #2d2e30;">
+                        <label class="settings-check">
+                            <input type="checkbox" id="cfgSearchNeedContent">
+                            <span>Запрашивать полный текст страниц (need_content)</span>
+                        </label>
+                        <label class="settings-check">
+                            <input type="checkbox" id="cfgSearchDumpToFile">
+                            <span>Сохранять дамп поиска в search_dump.log</span>
+                        </label>
+                    </div>
+                </div>
+            </details>
+
+            <!-- 8. Блиц-опрос, воркеры и БД -->
+            <details class="settings-group" style="--accent: #64748b;">
+                <summary>
+                    <span><span class="settings-chevron">▸</span> &nbsp;⚡ Блиц-опрос, воркеры и БД</span>
+                    <span class="settings-hint">пачки, потоки, таймауты</span>
+                </summary>
+                <div class="settings-group-body">
+                    <div class="settings-grid">
+                        <div class="form-group">
+                            <label for="cfgBlitzChunkSize">Размер пачки блица:</label>
+                            <input type="number" id="cfgBlitzChunkSize" min="1" step="1">
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgAiWorkers">Воркеры ИИ <span class="settings-hint">(после перезапуска)</span>:</label>
+                            <input type="number" id="cfgAiWorkers" min="1" step="1">
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgAiTimeout">Таймаут эндпоинта ИИ (сек):</label>
+                            <input type="number" id="cfgAiTimeout" min="10" step="5">
+                        </div>
+                        <div class="form-group">
+                            <label for="cfgDbTimeout">Таймаут блокировки SQLite (сек):</label>
+                            <input type="number" id="cfgDbTimeout" min="1" step="1">
+                        </div>
+                    </div>
+                </div>
+            </details>
+
+            <!-- 9. Каталог моделей, тарифы и жизненный цикл -->
+            <details class="settings-group" id="modelsCatalogGroup" style="--accent: #14b8a6;" ontoggle="if (this.open) loadModelsCatalogTable(false)">
+                <summary>
+                    <span><span class="settings-chevron">▸</span> &nbsp;📋 Каталог моделей, тарифы и жизненный цикл</span>
+                    <span class="settings-hint">models_catalog.json: цены, off-peak, cache write, статусы</span>
+                </summary>
+                <div class="settings-group-body">
+                    <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+                        <div id="modelsCatalogMeta" style="font-size: 12px; color: #9ca3af;">
+                            Загрузка каталога...
+                        </div>
+                        <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+                            <select id="catalogProviderFilter" onchange="renderModelsCatalogTable()" class="edit-input-field" style="font-size: 12px; padding: 5px 8px;">
+                                <option value="all">Все провайдеры</option>
+                                <option value="google">Google</option>
+                                <option value="deepseek">DeepSeek / OpenAI-compat</option>
+                                <option value="openai">OpenAI</option>
+                            </select>
+                            <select id="catalogStatusFilter" onchange="renderModelsCatalogTable()" class="edit-input-field" style="font-size: 12px; padding: 5px 8px;">
+                                <option value="all">Все статусы</option>
+                                <option value="active">active</option>
+                                <option value="non_active">Только с предупреждением</option>
+                            </select>
+                            <select id="catalogSortFilter" onchange="renderModelsCatalogTable()" class="edit-input-field" style="font-size: 12px; padding: 5px 8px;">
+                                <option value="default">Сортировка: как в JSON</option>
+                                <option value="in_asc">Цена входа (in): сначала дешёвые</option>
+                                <option value="in_desc">Цена входа (in): сначала дорогие</option>
+                                <option value="out_asc">Цена выхода (out): сначала дешёвые</option>
+                                <option value="out_desc">Цена выхода (out): сначала дорогие</option>
+                                <option value="cache_asc">Цена кэша (cached_in): сначала дешёвые</option>
+                            </select>
+                            <button type="button" style="background: #2d2e30; padding: 5px 10px; font-size: 12px;" onclick="loadModelsCatalogTable(true)">↻ Перечитать JSON</button>
+                        </div>
+                    </div>
+
+                    <div style="overflow-x: auto;">
+                        <table style="width: 100%; border-collapse: collapse; font-size: 12px;">
+                            <thead>
+                                <tr>
+                                    <th style="text-align: left; padding: 7px 8px;">Модель</th>
+                                    <th style="text-align: left; padding: 7px 8px;">Провайдер</th>
+                                    <th style="text-align: left; padding: 7px 8px;">Цена / 1M (in / cache / out)</th>
+                                    <th style="text-align: left; padding: 7px 8px;">Off-peak / Cache write</th>
+                                    <th style="text-align: center; padding: 7px 8px;">Статус</th>
+                                    <th style="text-align: left; padding: 7px 8px;">Жизненный цикл</th>
+                                </tr>
+                            </thead>
+                            <tbody id="modelsCatalogTableBody">
+                                <tr><td colspan="6" style="text-align: center; padding: 16px; color: #9ca3af;">Откройте раздел для загрузки данных...</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </details>
         </div>
     </div>
 </div>
@@ -357,66 +975,185 @@
     </div>
 </div>
 
-<!-- Модалка добавления в эталоны -->
-<div id="addAnchorModal" class="modal-overlay">
-    <div class="modal-card" style="max-width: 540px; text-align: left;">
-        <div class="modal-title">⚖️ Добавить эталон оценки</div>
-        <div class="modal-body" style="display: flex; flex-direction: column; gap: 10px;">
-            <div>
-                <label style="font-size: 12px; color: #9ca3af;">Объект:</label>
-                <input type="text" id="anchorNameInput" class="edit-input-field" style="width: 100%; box-sizing: border-box;">
-            </div>
-            <div style="display: flex; gap: 10px;">
-                <div style="flex: 2;">
-                    <label style="font-size: 12px; color: #9ca3af;">Локация:</label>
-                    <input type="text" id="anchorLocationInput" class="edit-input-field" style="width: 100%; box-sizing: border-box;">
-                </div>
-                <div style="flex: 1;">
-                    <label style="font-size: 12px; color: #9ca3af;">Категория:</label>
-                    <input type="text" id="anchorCategoryInput" list="anchorCategoryOptions" class="edit-input-field" placeholder="Выберите или введите..." style="width: 100%; box-sizing: border-box;">
-                    <datalist id="anchorCategoryOptions"></datalist>
-                </div>
-                <div style="width: 95px;">
-                    <label style="font-size: 12px; color: #fbbf24; font-weight: bold;">Ваша оценка:</label>
-                    <input type="number" step="0.1" min="1" max="10" id="anchorScoreInput" class="edit-input-field" style="width: 100%; box-sizing: border-box; font-weight: bold;">
-                </div>
-            </div>
-            <div>
-                <label style="font-size: 12px; color: #9ca3af;">Обоснование оценки (почему именно эта цифра):</label>
-                <textarea id="anchorRationaleInput" class="edit-input-field" style="width: 100%; height: 140px; box-sizing: border-box; font-family: inherit; line-height: 1.4;"></textarea>
+<!-- Модальное окно просмотра лога прогонов и медианы -->
+<div id="scoreLogModal" class="modal-overlay" onclick="if (event.target === this) closeScoreLogModal()">
+    <div class="modal-card" style="width: min(860px, 92vw); max-width: 92vw; max-height: 86vh; display: flex; flex-direction: column;">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 10px;">
+            <div id="scoreLogModalTitle" class="modal-title" style="margin: 0; font-size: 16px;">Лог прогонов и расчёт медианы</div>
+            <div style="display: flex; align-items: center; gap: 8px; flex-shrink: 0;">
+                <button id="btnCopyScoreLog" class="btn-icon-edit" style="font-size: 12px; padding: 4px 10px; background: #2d2e30; border-radius: 5px;" onclick="copyScoreLogText()">📋 Копировать</button>
+                <button class="btn-modal-cancel" style="padding: 4px 12px;" onclick="closeScoreLogModal()">✕ Закрыть</button>
             </div>
         </div>
-        <div class="modal-actions">
-            <button class="btn-modal-cancel" onclick="closeAddAnchorModal()">Отмена</button>
-            <button class="btn-modal-success" onclick="submitNewAnchor()">✓ Сохранить эталон</button>
+        <pre id="scoreLogModalBody" style="flex: 1; margin: 0; background: #18191a; color: #e4e6eb; padding: 14px; border-radius: 6px; border: 1px solid #393a3b; font-family: Consolas, 'Courier New', monospace; font-size: 12.5px; line-height: 1.45; overflow-y: auto; white-space: pre-wrap; word-break: break-word;"></pre>
+    </div>
+</div>
+
+<!-- Лайтбокс полноразмерного просмотра фото -->
+<div id="photoLightboxModal" class="modal-overlay" onclick="if (event.target === this) closePhotoLightbox()">
+    <div style="position: relative; max-width: 92vw; max-height: 92vh; display: flex; flex-direction: column; align-items: center; gap: 10px;">
+        <div style="position: relative; display: flex; align-items: center; justify-content: center;">
+            <button onclick="stepLightboxPhoto(-1)" style="position: fixed; left: 20px; top: 50%; transform: translateY(-50%); background: rgba(24,25,26,0.85); color: #fff; border: 1px solid #4b5563; border-radius: 50%; width: 44px; height: 44px; font-size: 22px; cursor: pointer;">‹</button>
+            <img id="photoLightboxImg" src="" style="max-width: 88vw; max-height: 82vh; border-radius: 8px; object-fit: contain; box-shadow: 0 10px 40px rgba(0,0,0,0.8);">
+            <button onclick="stepLightboxPhoto(1)" style="position: fixed; right: 20px; top: 50%; transform: translateY(-50%); background: rgba(24,25,26,0.85); color: #fff; border: 1px solid #4b5563; border-radius: 50%; width: 44px; height: 44px; font-size: 22px; cursor: pointer;">›</button>
+        </div>
+        <div style="display: flex; align-items: center; gap: 10px; background: rgba(24,25,26,0.92); padding: 6px 14px; border-radius: 20px; border: 1px solid #393a3b; font-size: 13px; color: #e4e6eb;">
+            <span id="photoLightboxCaption"></span>
+            <button id="btnDeleteLightboxPhoto" class="btn-modal-danger" style="padding: 3px 10px; font-size: 12px;" onclick="deleteLightboxPhoto()">🗑 Удалить</button>
+            <button class="btn-modal-cancel" style="padding: 3px 10px; font-size: 12px;" onclick="closePhotoLightbox()">✕ Закрыть</button>
         </div>
     </div>
 </div>
 
-<!-- Модалка управления списком эталонов -->
-<div id="anchorsManagerModal" class="modal-overlay">
-    <div class="modal-card" style="max-width: 820px; width: 94%; text-align: left;">
-        <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 14px; flex-wrap: wrap;">
-            <div class="modal-title" style="margin-bottom: 0;">📊 Калибровочные эталоны оценки (Ground Truth)</div>
-            <div style="display: flex; align-items: center; gap: 6px; background: #18191a; padding: 4px; border-radius: 6px; border: 1px solid #393a3b;">
-                <span style="font-size: 12px; color: #9ca3af; padding: 0 6px;">Группировка:</span>
-                <button id="btnGroupByScore" onclick="setAnchorsGroupMode('score')" style="padding: 5px 10px; font-size: 12px; border-radius: 4px; background: #3b82f6; color: #fff;">★ По оценкам</button>
-                <button id="btnGroupByCategory" onclick="setAnchorsGroupMode('category')" style="padding: 5px 10px; font-size: 12px; border-radius: 4px; background: transparent; color: #b0b3b8;">🏷 По типам</button>
-            </div>
-        </div>
-        <div id="anchorsListContainer" style="max-height: 520px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; margin-bottom: 14px; padding-right: 4px;"></div>
-        <div class="modal-actions">
-            <button class="btn-modal-cancel" onclick="closeAnchorsManagerModal()">Закрыть</button>
-        </div>
-    </div>
-</div>
-
-<script src="/static/js/common.js"></script>
+<script src="/static/js/common.js?v=3"></script>
 <script src="/static/js/scraper.js"></script>
-<script src="/static/js/evaluate.js?v=9"></script>
-<script src="/static/js/import.js?v=9"></script>
-<script src="/static/js/archive.js?v=1"></script>
+<script src="/static/js/evaluate.js?v=16"></script>
+<script src="/static/js/import.js?v=11"></script>
+<script src="/static/js/archive.js?v=3"></script>
+<script src="/static/js/settings.js?v=5"></script>
 <script>
+    let _cachedModelsCatalog = null;
+
+    function _fmtPrice(v) {
+        if (v === null || v === undefined || v === '') return '—';
+        const n = Number(v);
+        if (Number.isNaN(n)) return '—';
+        return '$' + (n < 0.1 ? n.toFixed(3).replace(/0+$/, '').replace(/\.$/, '') : n.toFixed(2));
+    }
+
+    function _fmtCacheWrite(cw) {
+        if (cw === null || cw === undefined) return '';
+        if (typeof cw === 'number') return `✏️ write: ${_fmtPrice(cw)}`;
+        if (typeof cw === 'object') {
+            if (cw.global !== undefined) {
+                const eff = cw.effective_from ? ` (с ${escapeHtml(cw.effective_from)})` : '';
+                return `✏️ write: ${_fmtPrice(cw.global)}${eff}`;
+            }
+            const parts = [];
+            if (cw['30m'] !== undefined) parts.push(`30m: ${_fmtPrice(cw['30m'])}`);
+            if (cw['12h'] !== undefined) parts.push(`12h: ${_fmtPrice(cw['12h'])}`);
+            if (parts.length) return `✏️ write: ${parts.join(' / ')}`;
+        }
+        return '';
+    }
+
+    function _statusBadgeHtml(status) {
+        const s = String(status || 'active').toLowerCase();
+        let bg = 'rgba(34, 197, 94, 0.15)', fg = '#4ade80', bd = 'rgba(34, 197, 94, 0.35)';
+        if (s.includes('deprecat') || s.includes('retir') || s.includes('sunset') || s.includes('disabl') || s.includes('off')) {
+            bg = 'rgba(239, 68, 68, 0.15)'; fg = '#f87171'; bd = 'rgba(239, 68, 68, 0.35)';
+        } else if (s.includes('promo') || s.includes('price') || s.includes('warn') || s.includes('preview')) {
+            bg = 'rgba(245, 158, 11, 0.15)'; fg = '#fbbf24'; bd = 'rgba(245, 158, 11, 0.35)';
+        }
+        return `<span style="display:inline-block; padding:2px 7px; border-radius:4px; font-size:11px; font-weight:600; background:${bg}; color:${fg}; border:1px solid ${bd};">${escapeHtml(status || 'active')}</span>`;
+    }
+
+    async function loadModelsCatalogTable(forceReload = false) {
+        const metaEl = document.getElementById('modelsCatalogMeta');
+        try {
+            const url = forceReload ? '/api/ai/models/catalog?reload=true' : '/api/ai/models/catalog';
+            const res = await fetch(url);
+            if (!res.ok) return;
+            _cachedModelsCatalog = await res.json();
+            if (metaEl) {
+                const offBadge = _cachedModelsCatalog.is_offpeak_now
+                    ? `<span style="color:#4ade80; font-weight:600;">🌙 Off-peak активен</span>`
+                    : `<span style="color:#9ca3af;">☀️ Пиковый тариф</span>`;
+                metaEl.innerHTML = `Файл: <strong>${escapeHtml(_cachedModelsCatalog.catalog_file)}</strong> · Обновлён: <strong>${escapeHtml(_cachedModelsCatalog.updated_at || '—')}</strong> · Сейчас: ${escapeHtml(_cachedModelsCatalog.utc_now)} · ${offBadge}`;
+            }
+            renderModelsCatalogTable();
+        } catch (e) {
+            if (metaEl) metaEl.innerText = 'Ошибка загрузки каталога моделей.';
+        }
+    }
+
+    function renderModelsCatalogTable() {
+        const tbody = document.getElementById('modelsCatalogTableBody');
+        if (!tbody || !_cachedModelsCatalog) return;
+
+        const provFilter = document.getElementById('catalogProviderFilter')?.value || 'all';
+        const statFilter = document.getElementById('catalogStatusFilter')?.value || 'all';
+
+        const rows = (_cachedModelsCatalog.models || []).filter(m => {
+            if (provFilter !== 'all' && m.provider !== provFilter) return false;
+            const st = String(m.status || 'active').toLowerCase();
+            if (statFilter === 'active' && st !== 'active') return false;
+            if (statFilter === 'non_active' && st === 'active' && !m.effective_until && !m.replacement_id) return false;
+            return true;
+        });
+
+        const sortMode = document.getElementById('catalogSortFilter')?.value || 'default';
+        if (sortMode !== 'default') {
+            const getNum = (m, field) => {
+                const p = m.active_pricing_per_1m || m.pricing_per_1m || {};
+                const v = Number(p[field]);
+                return Number.isNaN(v) ? Number.POSITIVE_INFINITY : v;
+            };
+            rows.sort((a, b) => {
+                if (sortMode === 'in_asc') return getNum(a, 'in') - getNum(b, 'in');
+                if (sortMode === 'in_desc') return getNum(b, 'in') - getNum(a, 'in');
+                if (sortMode === 'out_asc') return getNum(a, 'out') - getNum(b, 'out');
+                if (sortMode === 'out_desc') return getNum(b, 'out') - getNum(a, 'out');
+                if (sortMode === 'cache_asc') return getNum(a, 'cached_in') - getNum(b, 'cached_in');
+                return 0;
+            });
+        }
+
+        if (!rows.length) {
+            tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:16px; color:#9ca3af;">Нет моделей по выбранному фильтру.</td></tr>';
+            return;
+        }
+
+        tbody.innerHTML = rows.map(m => {
+            const ap = m.active_pricing_per_1m || m.pricing_per_1m || {};
+            const priceNow = `${_fmtPrice(ap.in)} / ${_fmtPrice(ap.cached_in)} / ${_fmtPrice(ap.out)}`;
+
+            let modeHint = '';
+            if (m.has_offpeak) {
+                modeHint = m.is_offpeak_now
+                    ? `<div style="color:#4ade80; font-size:11px;">🌙 сейчас off-peak</div>`
+                    : `<div style="color:#f59e0b; font-size:11px;">☀️ сейчас пик</div>`;
+            }
+
+            const cwText = _fmtCacheWrite(m.cache_write_per_1m);
+            const extraCell = cwText
+                ? `<div style="color:#fbbf24;">${cwText}</div>`
+                : (m.offpeak_schedule ? `<div style="color:#9ca3af;">пик UTC: ${escapeHtml((m.offpeak_schedule.peak_windows || []).join(', '))}</div>` : '<span style="color:#6b7280;">—</span>');
+
+            const keyMark = m.key_configured
+                ? '<span title="API-ключ задан" style="color:#4ade80;">●</span>'
+                : '<span title="API-ключ не задан" style="color:#6b7280;">○</span>';
+
+            const lcParts = [];
+            if (m.effective_until) lcParts.push(`<div>⏳ до: <strong>${escapeHtml(m.effective_until)}</strong></div>`);
+            if (m.replacement_id) lcParts.push(`<div>➡️ замена: <code style="color:#93c5fd;">${escapeHtml(m.replacement_id)}</code></div>`);
+            if (m.verified_at) lcParts.push(`<div style="color:#9ca3af;">✓ пров.: ${escapeHtml(m.verified_at)}</div>`);
+            if (m.upcoming_pricing && m.upcoming_pricing.pricing_per_1m) {
+                const up = m.upcoming_pricing.pricing_per_1m;
+                const upStr = `${_fmtPrice(up.in)} / ${_fmtPrice(up.cached_in)} / ${_fmtPrice(up.out)}`;
+                const fromDate = m.upcoming_pricing.effective_from || '';
+                if (m.upcoming_applied) {
+                    lcParts.push(`<div style="color:#4ade80;">✓ новый тариф активен с ${escapeHtml(fromDate)}</div>`);
+                } else {
+                    lcParts.push(`<div style="color:#fbbf24;">📅 с ${escapeHtml(fromDate)}: ${upStr}</div>`);
+                }
+            }
+
+            return `
+            <tr style="border-top: 1px solid #2d2e30;">
+                <td style="padding: 7px 8px;">
+                    <div style="font-weight: 600; color: #fff;"><code>${escapeHtml(m.id)}</code></div>
+                    <div style="font-size: 11px; color: #9ca3af;">${escapeHtml(m.label)}</div>
+                </td>
+                <td style="padding: 7px 8px; white-space: nowrap;">${keyMark} ${escapeHtml(m.provider)}</td>
+                <td style="padding: 7px 8px; white-space: nowrap; font-family: monospace;">${priceNow}${modeHint}</td>
+                <td style="padding: 7px 8px; white-space: nowrap; font-family: monospace; font-size: 11px;">${extraCell}</td>
+                <td style="padding: 7px 8px; text-align: center;">${_statusBadgeHtml(m.status)}</td>
+                <td style="padding: 7px 8px; font-size: 11px;">${lcParts.join('') || '<span style="color:#6b7280;">—</span>'}</td>
+            </tr>`;
+        }).join('');
+    }
+
     loadScrapedData();
 </script>
 </body>

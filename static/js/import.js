@@ -3,6 +3,8 @@ let selectedImportId = null;
 let currentImportItemObj = null;
 let pollTimer = null;
 let shouldStop = false;
+let currentImportPhotos = [];
+let currentImportPhotoIdx = 0;
 
 function stripAuditBlock(rawText) {
     if (!rawText) return '';
@@ -11,6 +13,155 @@ function stripAuditBlock(rawText) {
     );
     const cleanPart = splitMatch ? rawText.slice(0, splitMatch.index) : rawText;
     return cleanPart.trim();
+}
+
+function getImportItemPhotos(item) {
+    if (!item) return [];
+    const list = [];
+    const pushUnique = (u) => {
+        if (typeof u === 'string' && u.trim() && !list.includes(u.trim())) {
+            list.push(u.trim());
+        }
+    };
+    pushUnique(item.image);
+    if (Array.isArray(item.images)) {
+        item.images.forEach(pushUnique);
+    } else if (typeof item.images_json === 'string' && item.images_json.trim()) {
+        try {
+            const parsed = JSON.parse(item.images_json);
+            if (Array.isArray(parsed)) parsed.forEach(pushUnique);
+        } catch (e) {}
+    }
+    return list;
+}
+
+function renderImportGallery() {
+    const imgContainer = document.getElementById('importPanelImageContainer');
+    const counterEl = document.getElementById('importPhotoCounter');
+    if (!imgContainer) return;
+
+    const total = currentImportPhotos.length;
+    if (total === 0) {
+        imgContainer.innerHTML = `<span style="color: #6b7280; font-size: 12px;">Изображение отсутствует</span>`;
+        if (counterEl) counterEl.innerText = '';
+        return;
+    }
+
+    if (currentImportPhotoIdx < 0) currentImportPhotoIdx = total - 1;
+    if (currentImportPhotoIdx >= total) currentImportPhotoIdx = 0;
+
+    const activeUrl = currentImportPhotos[currentImportPhotoIdx];
+    const navButtons = total > 1
+        ? `
+            <button type="button" onclick="stepImportPhoto(-1); event.stopPropagation();" style="position: absolute; left: 8px; top: 50%; transform: translateY(-50%); width: 28px; height: 28px; min-width: 28px; padding: 0; margin: 0; box-sizing: border-box; display: flex; align-items: center; justify-content: center; background: rgba(24, 25, 26, 0.8); color: #fff; border: 1px solid #4b5563; border-radius: 50%; font-size: 18px; line-height: 1; cursor: pointer;">‹</button>
+            <button type="button" onclick="stepImportPhoto(1); event.stopPropagation();" style="position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 28px; height: 28px; min-width: 28px; padding: 0; margin: 0; box-sizing: border-box; display: flex; align-items: center; justify-content: center; background: rgba(24, 25, 26, 0.8); color: #fff; border: 1px solid #4b5563; border-radius: 50%; font-size: 18px; line-height: 1; cursor: pointer;">›</button>
+        `
+        : '';
+
+    imgContainer.innerHTML = `
+        <img src="${activeUrl}"
+             onclick="openImportPhotoLightbox()"
+             title="Нажмите, чтобы открыть во весь экран"
+             style="max-width: 100%; max-height: 100%; border-radius: 4px; object-fit: cover; cursor: zoom-in;"
+             onerror="this.style.opacity='0.35'">
+        ${navButtons}
+    `;
+
+    if (counterEl) {
+        counterEl.innerText = total > 1 ? `Фото ${currentImportPhotoIdx + 1} из ${total}` : 'Фото 1 из 1';
+    }
+}
+
+function stepImportPhoto(delta) {
+    if (currentImportPhotos.length <= 1) return;
+    currentImportPhotoIdx += delta;
+    renderImportGallery();
+}
+
+function openImportPhotoLightbox() {
+    if (currentImportPhotos.length === 0) return;
+    if (typeof openPhotoLightbox === 'function') {
+        openPhotoLightbox(currentImportPhotos, currentImportPhotoIdx);
+    } else {
+        window.open(currentImportPhotos[currentImportPhotoIdx], '_blank');
+    }
+}
+
+function getImportStatusPresentation(item) {
+    const rawStatus = item.status || 'В очереди';
+    const rawMsg = (item.error || item.message || item.status_message || '').trim();
+    const hasNoteWarning = rawStatus.includes('⚠') || rawMsg.includes('⚠') || /не подтверждена|проверить/i.test(rawMsg);
+
+    if (rawStatus === 'Ошибка') {
+        return {
+            badgeClass: 'status-error',
+            displayText: 'Ошибка',
+            tooltip: rawMsg,
+            isSoftAmber: false,
+            isWarning: false
+        };
+    }
+    if (rawStatus === 'Отменено') {
+        return {
+            badgeClass: 'status-cancelled',
+            displayText: 'Отменено',
+            tooltip: '',
+            isSoftAmber: false,
+            isWarning: false
+        };
+    }
+    if (hasNoteWarning) {
+        return {
+            badgeClass: '',
+            displayText: '⚠ Проверить заметку',
+            tooltip: rawMsg || rawStatus,
+            isSoftAmber: true,
+            isWarning: true
+        };
+    }
+    if (rawStatus === 'Готово' || rawStatus === 'Уже есть') {
+        return {
+            badgeClass: 'status-done',
+            displayText: rawStatus,
+            tooltip: '',
+            isSoftAmber: false,
+            isWarning: false
+        };
+    }
+    if (rawStatus !== 'В очереди') {
+        return {
+            badgeClass: '',
+            displayText: rawStatus,
+            tooltip: '',
+            isSoftAmber: true,
+            isWarning: false
+        };
+    }
+    return {
+        badgeClass: 'status-queue',
+        displayText: 'В очереди',
+        tooltip: '',
+        isSoftAmber: false,
+        isWarning: false
+    };
+}
+
+function showImportErrorModal(id, event) {
+    if (event) event.stopPropagation();
+    const item = placesItems.find(x => x.id === id);
+    if (!item) return;
+    const st = getImportStatusPresentation(item);
+    const msg = (st.tooltip || item.error || item.message || item.status_message || item.status || '').trim();
+    if (!msg) return;
+
+    showModal({
+        title: `${st.displayText}: ${item.name || ''}`,
+        body: msg,
+        confirmText: 'Закрыть',
+        confirmClass: 'btn-modal-cancel',
+        singleButton: true,
+        onConfirm: () => {}
+    });
 }
 
 async function copyImportCommentText() {
@@ -55,7 +206,6 @@ async function copyImportCommentText() {
     }
 }
 
-
 async function loadPlacesData(reloadFromFile = false) {
     const url = reloadFromFile ? '/api/places?reload=true' : '/api/places';
     const res = await fetch(url);
@@ -87,13 +237,7 @@ function renderPlacesTable(items) {
             selectImportItem(item.id);
         };
 
-        let badgeClass = 'status-queue';
-        let statusText = item.status || 'В очереди';
-        if (statusText === 'Ошибка') badgeClass = 'status-error';
-        else if (statusText === 'Отменено') badgeClass = 'status-cancelled';
-        else if (statusText === 'Готово') badgeClass = 'status-done';
-        else if (statusText === 'Уже есть') badgeClass = 'status-done';
-        else if (statusText !== 'В очереди') badgeClass = 'status-processing';
+        const st = getImportStatusPresentation(item);
 
         const itemName = (item.name || '').replace(/'/g, "\\'");
         let nameHtml = `<strong>${item.name}</strong>`;
@@ -123,9 +267,16 @@ function renderPlacesTable(items) {
             ratingBadge = `<span class="rating-badge ${rClass}">★ ${ratingVal.toFixed(1)}</span>`;
         }
 
-        let statusHtml = `<span class="status-badge ${badgeClass}" id="status-${item.id}">${statusText}</span>`;
-        if (statusText === 'Ошибка' && item.error) {
-            statusHtml += ` <span style="font-size: 11px; color: #f87171; cursor: help; margin-left: 4px;" title="${item.error.replace(/"/g, '&quot;')}">⚠️</span>`;
+        const isClickableError = (st.displayText === 'Ошибка' || st.isWarning) && Boolean(st.tooltip || item.error);
+        const amberStyle = st.isSoftAmber
+            ? ` style="background: rgba(245, 158, 11, 0.14); color: #fbbf24; border: 1px solid rgba(245, 158, 11, 0.35);${isClickableError ? ' cursor: pointer;' : ''}"`
+            : (isClickableError ? ` style="cursor: pointer;"` : '');
+        const titleAttr = st.tooltip ? ` title="${escapeHtml(st.tooltip)}"` : '';
+        const clickAttr = isClickableError ? ` onclick="showImportErrorModal(${item.id}, event)"` : '';
+
+        let statusHtml = `<span class="status-badge ${st.badgeClass}" id="status-${item.id}"${amberStyle}${titleAttr}${clickAttr}>${st.displayText}</span>`;
+        if (st.displayText === 'Ошибка' && item.error) {
+            statusHtml += ` <span style="font-size: 12px; color: #f87171; cursor: pointer; margin-left: 4px;" title="${escapeHtml(item.error)}" onclick="showImportErrorModal(${item.id}, event)">⚠️</span>`;
         }
 
         tr.innerHTML = `
@@ -182,6 +333,28 @@ async function selectImportItem(id) {
         addrDiv.style.display = 'none';
     }
 
+    const errDiv = document.getElementById('importPanelError');
+    if (errDiv) {
+        const stInfo = getImportStatusPresentation(target);
+        const errText = (stInfo.tooltip || target.error || '').trim();
+        if (errText && (stInfo.displayText === 'Ошибка' || stInfo.isWarning)) {
+            errDiv.innerText = `${stInfo.displayText === 'Ошибка' ? 'Ошибка импорта' : 'Предупреждение'}:\n${errText}`;
+            errDiv.style.display = 'block';
+            if (stInfo.isWarning) {
+                errDiv.style.background = 'rgba(245, 158, 11, 0.12)';
+                errDiv.style.borderColor = 'rgba(245, 158, 11, 0.35)';
+                errDiv.style.color = '#fcd34d';
+            } else {
+                errDiv.style.background = 'rgba(239, 68, 68, 0.12)';
+                errDiv.style.borderColor = 'rgba(239, 68, 68, 0.35)';
+                errDiv.style.color = '#fca5a5';
+            }
+        } else {
+            errDiv.style.display = 'none';
+            errDiv.innerText = '';
+        }
+    }
+
     const historyContainer = document.getElementById('importPanelImportHistory');
     if (target.imported_list && target.imported_list.trim() !== '') {
         const listsArray = target.imported_list.split(',').map(l => l.trim()).filter(Boolean);
@@ -191,12 +364,9 @@ async function selectImportItem(id) {
         historyContainer.innerHTML = `<span style="color: #9ca3af;">Объект еще не добавлялся ни в один список карт.</span>`;
     }
 
-    const imgContainer = document.getElementById('importPanelImageContainer');
-    if (target.image) {
-        imgContainer.innerHTML = `<img src="${target.image}" style="max-width: 100%; max-height: 100%; border-radius: 4px; object-fit: cover;" onerror="this.parentElement.innerHTML='<span style=\\'color:#6b7280; font-size:12px;\\'>Не удалось загрузить фото</span>'">`;
-    } else {
-        imgContainer.innerHTML = `<span style="color: #6b7280; font-size: 12px;">Изображение отсутствует</span>`;
-    }
+    currentImportPhotos = getImportItemPhotos(target);
+    currentImportPhotoIdx = 0;
+    renderImportGallery();
 
     const linksContainer = document.getElementById('importPanelLinks');
     let linksHtml = '';
@@ -293,7 +463,6 @@ async function saveImportListEdit() {
 async function processSelectedImportItem() {
     if (!selectedImportId) return;
 
-    // Если текст в поле ввода отличается от сохранённого — сохраняем его автоматически перед запуском
     const currentInputQuery = document.getElementById('importSearchQueryInput').value.trim();
     if (currentInputQuery && currentImportItemObj && currentInputQuery !== currentImportItemObj.search_query) {
         await saveImportSearchQuery();
@@ -331,14 +500,23 @@ function startStatusPolling() {
                 items.forEach(item => {
                     const statusSpan = document.getElementById(`status-${item.id}`);
                     if (statusSpan && item.status !== 'В очереди') {
-                        let badgeClass = 'status-queue';
-                        let statusText = item.status || 'В очереди';
-                        if (statusText === 'Ошибка') badgeClass = 'status-error';
-                        else if (statusText === 'Отменено') badgeClass = 'status-cancelled';
-                        else if (statusText === 'Готово') badgeClass = 'status-done';
-                        else if (statusText === 'Уже есть') badgeClass = 'status-done';
-                        statusSpan.innerText = statusText;
-                        statusSpan.className = `status-badge ${badgeClass}`;
+                        const st = getImportStatusPresentation(item);
+                        const hasDetails = (st.displayText === 'Ошибка' || st.isWarning) && Boolean(st.tooltip || item.error);
+                        statusSpan.innerText = st.displayText;
+                        statusSpan.className = `status-badge ${st.badgeClass}`;
+                        if (st.isSoftAmber) {
+                            statusSpan.style.background = 'rgba(245, 158, 11, 0.14)';
+                            statusSpan.style.color = '#fbbf24';
+                            statusSpan.style.border = '1px solid rgba(245, 158, 11, 0.35)';
+                            statusSpan.title = st.tooltip;
+                        } else {
+                            statusSpan.style.background = '';
+                            statusSpan.style.color = '';
+                            statusSpan.style.border = '';
+                            statusSpan.title = st.tooltip || '';
+                        }
+                        statusSpan.style.cursor = hasDetails ? 'pointer' : '';
+                        statusSpan.onclick = hasDetails ? (e) => showImportErrorModal(item.id, e) : null;
                     }
                 });
             } catch (e) { console.error(e); }
@@ -368,7 +546,7 @@ async function startBatch() {
             await fetch(`/api/process/${nextItem.id}`, { method: 'POST' });
             await loadPlacesData(true);
             if (shouldStop) break;
-            await new Promise(r => setTimeout(r, 1000)); // Или задержка 1с
+            await new Promise(r => setTimeout(r, 1000));
         }
     } finally {
         shouldStop = false;

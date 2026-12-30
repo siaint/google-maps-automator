@@ -5,8 +5,11 @@ import re
 import sys
 import urllib.parse
 from playwright.sync_api import sync_playwright
+import config
 from config import PROFILE_DIR
 import ai_service
+import os
+from settings_service import get_playwright_proxy
 
 logging.basicConfig(
     level=logging.INFO,
@@ -52,17 +55,24 @@ class MapsAutomator:
         self.is_cancelled = False
         if not self.context:
             self.playwright = sync_playwright().start()
-            self.context = self.playwright.chromium.launch_persistent_context(
-                user_data_dir=str(PROFILE_DIR.resolve()),
-                channel="chrome",
-                headless=False,
-                chromium_sandbox=True,
-                ignore_default_args=["--enable-automation"],
-                viewport={"width": 1366, "height": 900},
-                args=[
-                    "--lang=en-US",
-                ],
-            )
+
+            proxy_cfg = get_playwright_proxy(scope="maps")
+            launch_kwargs = {
+                "user_data_dir": str(PROFILE_DIR.resolve()),
+                "channel": "chrome",
+                "headless": False,
+                "chromium_sandbox": True,
+                "ignore_default_args": ["--enable-automation"],
+                "viewport": {"width": 1366, "height": 900},
+                "args": ["--lang=en-US"],
+            }
+            if proxy_cfg:
+                launch_kwargs["proxy"] = proxy_cfg
+                logger.info(f"🌐 [maps_automator] Запуск Chrome с прокси: {proxy_cfg.get('server')}")
+            else:
+                logger.info("🌐 [maps_automator] Запуск Chrome без прокси")
+
+            self.context = self.playwright.chromium.launch_persistent_context(**launch_kwargs)
             self.context.add_init_script("""
                 Object.defineProperty(navigator, 'webdriver', { get: () => undefined });
             """)
@@ -70,6 +80,7 @@ class MapsAutomator:
                 self.page = self.context.pages[0]
             else:
                 self.page = self.context.new_page()
+
 
     def stop(self):
         if self.context:
@@ -207,6 +218,8 @@ class MapsAutomator:
         return 0.0, 0.0
 
     def _inspect_current_card(self, target_lat: float, target_lon: float, hint_url: str = "") -> dict:
+        max_dist_km = float(getattr(config, "GEO_MAX_DISTANCE_KM", 50.0))
+
         card_panel = self._get_card_panel()
         try:
             card_panel.wait_for(state="visible", timeout=1500)
@@ -262,7 +275,7 @@ class MapsAutomator:
         if dist is not None:
             if dist < 5.0:
                 quality_score += 40.0
-            elif dist > 150.0:
+            elif dist > max_dist_km:
                 quality_score -= 50.0
 
         return {
@@ -279,6 +292,8 @@ class MapsAutomator:
         }
 
     def _validate_current_card(self, place_name: str, original_name: str, address: str, search_region: str, lat: float, lon: float) -> tuple[bool, str]:
+        max_dist_km = float(getattr(config, "GEO_MAX_DISTANCE_KM", 50.0))
+
         title = ""
         for _ in range(12):
             if self.is_cancelled:
@@ -296,8 +311,8 @@ class MapsAutomator:
         if lat and lon and g_lat and g_lon:
             dist = self._haversine(lat, lon, g_lat, g_lon)
             print(f">>> [GEO CHECK] Исходные: ({lat}, {lon}) | Карточка: ({g_lat}, {g_lon}) | Расстояние: {dist:.1f} км", flush=True)
-            if dist > 80.0:
-                return False, f"Отклонено гео-фильтром: карточка находится в {dist:.1f} км от исходной точки (лимит 80 км)"
+            if dist > max_dist_km:
+                return False, f"Отклонено гео-фильтром: карточка находится в {dist:.1f} км от исходной точки (лимит {max_dist_km:.0f} км)"
         else:
             print(f">>> [GEO WARNING] Проверка расстояния пропущена: исходные=({lat}, {lon}), получено с карты=({g_lat}, {g_lon})", flush=True)
 
@@ -413,10 +428,14 @@ class MapsAutomator:
             report(f"Успешно сохранено в \"{list_name}\"!")
         return True, False, ""
 
-    def _add_or_update_note(self, list_name: str, guide_text: str, report=None) -> bool:
+    def _add_or_update_note(self, list_name: str, guide_text: str, report=None) -> bool | None:
         """
         Гарантированно находит блок заметки для указанного списка и надёжно
         сохраняет текст гайда с достаточным таймаутом на запись в Google Maps.
+        Возвращает:
+          - True: заметка вставлена и подтверждена;
+          - False: была попытка вставки, но сработал таймаут подтверждения;
+          - None: заметка уже была заполнена ранее или поле ввода не найдено.
         """
         page = self.page
         card_panel = self._get_card_panel()
@@ -443,7 +462,7 @@ class MapsAutomator:
         except Exception:
             pass
 
-        # 2. Ищем заголовок конкретного списка (например "Китай - Liaoning")
+        # 2. Ищем заголовок конкретного списка (например "Китай - Liaoning" или "World Must See")
         list_header = card_panel.locator(f':text("{list_name}")').first
         note_target = None
 
@@ -467,7 +486,12 @@ class MapsAutomator:
                 trigger_btn.scroll_into_view_if_needed()
                 trigger_btn.click(force=True)
                 self._wait_cancelled(600)
-                note_target = card_panel.locator('textarea, input[placeholder*="note" i], input[placeholder*="заметк" i]').first
+                if list_header.is_visible():
+                    candidate = list_header.locator("xpath=following::*[(self::input or self::textarea) and not(@type='hidden')][1]")
+                    if candidate.is_visible():
+                        note_target = candidate
+                if not note_target or not note_target.is_visible():
+                    note_target = card_panel.locator('textarea, input[placeholder*="note" i], input[placeholder*="заметк" i]').first
 
         try:
             note_target.wait_for(state="visible", timeout=3000)
@@ -502,6 +526,16 @@ class MapsAutomator:
 
                 clean_guide = guide_text.strip()
 
+                # Помечаем заголовок этого списка, чтобы при 2+ открытых списках читать строго его textarea
+                try:
+                    card_panel.locator('[data-active-note-list="1"]').evaluate_all(
+                        "els => els.forEach(el => el.removeAttribute('data-active-note-list'))"
+                    )
+                    if list_header.is_visible():
+                        list_header.evaluate("el => el.setAttribute('data-active-note-list', '1')")
+                except Exception:
+                    pass
+
                 # Вставляем текст через insert_text и добавляем Enter в конец как маркер сохранения
                 active_el.click()
                 page.keyboard.press("Control+A")
@@ -512,37 +546,42 @@ class MapsAutomator:
                 page.keyboard.press("Enter")
                 self._wait_cancelled(300)
 
-                # Снимаем фокус, чтобы Google Maps запустил сохранение
-                active_el.evaluate("el => el.blur()")
+                # Снимаем фокус с актуального элемента, чтобы Google Maps запустил сохранение
+                page.evaluate("() => { if (document.activeElement) document.activeElement.blur(); }")
 
                 if report:
                     report("7/7: Ожидание подтверждения сохранения (обрезка финального Enter)...")
 
-                # Ждём до 8 секунд, пока Google Maps сохранит заметку и обрежет висячий \n
                 saved_ok = False
-                marker_tail = clean_guide[-25:]  # последние 25 символов заметки для проверки
-
-                for _ in range(32):
+                for step_i in range(64):
                     if self.is_cancelled:
                         return False
                     try:
-                        # 1. Пробуем прочитать из актуального textarea в карточке (если он остался в DOM)
-                        ta = card_panel.locator('textarea').first
-                        if ta.is_visible(timeout=100):
-                            val = ta.input_value()
+                        scoped_ta = card_panel.locator('[data-active-note-list="1"] >> xpath=following::textarea[1]')
+                        if scoped_ta.count() > 0 and scoped_ta.first.is_visible():
+                            target_ta = scoped_ta.first
+                        else:
+                            vis_tas = page.locator('textarea:visible')
+                            target_ta = vis_tas.last if vis_tas.count() > 0 else None
+
+                        if target_ta is not None:
+                            val = target_ta.input_value()
                             if val and not val.endswith("\n") and len(val) >= min(20, len(clean_guide)):
                                 saved_ok = True
                                 break
-                        else:
-                            # 2. Если после сохранения textarea свернулся в обычный текст карточки
-                            panel_txt = card_panel.inner_text()
-                            if marker_tail in panel_txt and f"{marker_tail}\n\n" not in panel_txt:
-                                saved_ok = True
-                                break
+                            if step_i == 4:
+                                target_ta.evaluate("el => el.blur()")
                     except Exception:
                         pass
                     if self._wait_cancelled(250):
                         return False
+
+                try:
+                    card_panel.locator('[data-active-note-list="1"]').evaluate_all(
+                        "els => els.forEach(el => el.removeAttribute('data-active-note-list'))"
+                    )
+                except Exception:
+                    pass
 
                 if report:
                     if saved_ok:
@@ -552,22 +591,25 @@ class MapsAutomator:
 
                 return saved_ok
 
+        return None
+
     def _is_world_must_see(self, place_data: dict) -> bool:
         """
         Проверяет, заслуживает ли объект автодобавления в World Must See:
-        рейтинг >= 9.0 и целевой список не является World Must See.
+        рейтинг >= WORLD_MUST_SEE_MIN_RATING и целевой список не является World Must See.
         """
         primary_list = (place_data.get("list_name") or "").strip()
         if primary_list.lower() == "world must see":
             return False
 
+        min_wms_rating = float(getattr(config, "WORLD_MUST_SEE_MIN_RATING", 9.0))
         rating_raw = place_data.get("rating") or place_data.get("personal_rating") or ""
         m = re.search(r'(\d+(?:\.\d+)?)', str(rating_raw))
         if not m:
             return False
 
         try:
-            return float(m.group(1)) >= 9.0
+            return float(m.group(1)) >= min_wms_rating
         except (ValueError, TypeError):
             return False
 
@@ -577,12 +619,13 @@ class MapsAutomator:
         и дублирует туда заметку гайда.
         """
         must_see_list = "World Must See"
+        min_wms_rating = float(getattr(config, "WORLD_MUST_SEE_MIN_RATING", 9.0))
         rating_raw = place_data.get("rating") or place_data.get("personal_rating") or ""
         m = re.search(r'(\d+(?:\.\d+)?)', str(rating_raw))
         rating_str = f" {m.group(1)}" if m else ""
 
         if report:
-            report(f"★ Топовый объект (рейтинг{rating_str} ≥ 9.0)! Добавляем в \"{must_see_list}\"...")
+            report(f"★ Топовый объект (рейтинг{rating_str} ≥ {min_wms_rating:.1f})! Добавляем в \"{must_see_list}\"...")
 
         success, _, err = self._save_to_list(must_see_list, report=report)
         if success:
@@ -592,18 +635,21 @@ class MapsAutomator:
                 place_data["imported_list"] = ", ".join(curr_lists)
 
             # Дублируем заметку в World Must See
+            wms_note_ok = None
             if guide_text:
                 if report:
                     report(f"Дублируем заметку в \"{must_see_list}\"...")
-                self._add_or_update_note(must_see_list, guide_text, report=report)
+                wms_note_ok = self._add_or_update_note(must_see_list, guide_text, report=report)
 
-            return True, must_see_list
+            return True, "NOTE_WARN" if wms_note_ok is False else must_see_list
         else:
             if report:
                 report(f"⚠ Не удалось сохранить в \"{must_see_list}\": {err}")
             return False, err
 
     def process_item(self, place_data, status_cb=None) -> tuple[bool, str]:
+        max_dist_km = float(getattr(config, "GEO_MAX_DISTANCE_KM", 50.0))
+
         if isinstance(place_data, dict):
             place_name = place_data.get("name", "")
             original_name = place_data.get("original_name", "")
@@ -715,7 +761,7 @@ class MapsAutomator:
 
                         if lat and lon and g_lat and g_lon:
                             dist_pre = self._haversine(lat, lon, g_lat, g_lon)
-                            if dist_pre > 150.0:
+                            if dist_pre > max_dist_km:
                                 report(f"  -> Отсечено предфильтром по гео: '{cand['title_hint']}' слишком далеко ({dist_pre:.1f} км)")
                                 continue
                         else:
@@ -726,7 +772,7 @@ class MapsAutomator:
                         inspected.append(meta)
 
                     if not inspected:
-                        return False, "Все кандидаты отсечены гео-фильтром по расстоянию (>150 км)"
+                        return False, f"Все кандидаты отсечены гео-фильтром по расстоянию (>{max_dist_km:.0f} км)"
 
                     for cand in inspected:
                         pos_bonus = max(0, (4 - cand["index"]) * 3.0)
@@ -801,8 +847,8 @@ class MapsAutomator:
                     if lat and lon and g_lat and g_lon:
                         dist = self._haversine(lat, lon, g_lat, g_lon)
                         print(f">>> [GEO CHECK] Исходные: ({lat}, {lon}) | Карточка: ({g_lat}, {g_lon}) | Расстояние: {dist:.1f} км", flush=True)
-                        if dist > 80.0:
-                            return False, f"Отклонено гео-фильтром: карточка находится в {dist:.1f} км от исходной точки (лимит 80 км)"
+                        if dist > max_dist_km:
+                            return False, f"Отклонено гео-фильтром: карточка находится в {dist:.1f} км от исходной точки (лимит {max_dist_km:.0f} км)"
                     else:
                         print(f">>> [GEO INFO] Точные координаты карточки не определены, проверка расстояния пропущена", flush=True)
 
@@ -834,13 +880,21 @@ class MapsAutomator:
                 return False, "Прервано пользователем"
 
             # --- АВТОДОБАВЛЕНИЕ ТОП-ОБЪЕКТОВ (9+) В 'World Must See' С ДУБЛИРОВАНИЕМ ЗАМЕТКИ ---
+            wms_note_warn = False
             if self._is_world_must_see(place_data):
-                self._add_to_world_must_see(place_data, guide_text=guide_text, report=report)
+                wms_ok, wms_info = self._add_to_world_must_see(place_data, guide_text=guide_text, report=report)
+                if wms_ok and wms_info == "NOTE_WARN":
+                    wms_note_warn = True
 
             if is_already_checked:
-                if note_was_added:
+                if note_was_added is True and not wms_note_warn:
                     return True, f"Уже был в списке '{list_name}', добавлена заметка"
+                if note_was_added is False or wms_note_warn:
+                    return True, f"⚠ Уже в '{list_name}', но заметка не подтверждена (проверить)"
                 return True, f"Уже есть в списке '{list_name}'"
+
+            if note_was_added is False or wms_note_warn:
+                return True, f"⚠ Сохранено в '{list_name}', но заметка не подтверждена (проверить)"
 
             return True, f"Сохранено в '{list_name}'"
 
